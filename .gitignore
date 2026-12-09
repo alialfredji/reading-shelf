@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.log
+import.json
+prototype/data.json
+.DS_Store

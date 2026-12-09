@@ -1,0 +1,27 @@
+{
+  "name": "reading-shelf",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "AUTH_DEV=1 node --watch server/index.mjs",
+    "migrate": "node server/migrate.mjs",
+    "import": "node scripts/import.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@mozilla/readability": "^0.6.0",
+    "dompurify": "^3.5.1",
+    "jose": "^6.3.1",
+    "linkedom": "^0.18.15",
+    "marked": "^18.4.1",
+    "pg": "^8.23.1",
+    "turndown": "^7.2.5",
+    "zod": "^4.6.7"
+  }
+}
