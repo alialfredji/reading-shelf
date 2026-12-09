@@ -49,13 +49,13 @@ python3 ~/.claude/skills/mac13-personal-server/scripts/mac13ctl.py deploy-app re
 ```
 
 Routes: `sites/read.caddy` and `sites/reading-mcp.caddy` → `ps-reading-shelf:3000`.
-Secrets: `secrets/apps/reading-shelf.env` (database) and `secrets/apps/reading-shelf.app.env` (see `.env.example`).
+Secrets: `secrets/apps/reading_shelf.env` (database) and `secrets/apps/reading-shelf.app.env` (see `.env.example`), written by `CF_ACCESS_AUD=… ALLOWED_EMAILS=… python3 scripts/setup-mac13.py` on mac13. The connector's client secret is in `secrets/reading-shelf/client_secret`.
 Backups: the platform's daily Postgres dump covers the `reading_shelf` database.
 
 ## Connect Claude
 
 - Claude app (web, desktop, phone): Settings › Connectors › Add custom connector › `https://reading-mcp.alfredji.com/mcp`, advanced: client id `claude-reading` and its secret. Sign in as `ali`.
-- Claude Code: `claude mcp add --transport http --scope user reading https://reading-mcp.alfredji.com/mcp --client-id claude-reading --client-secret`, then `/mcp` to sign in.
+- Claude Code: `claude mcp add --transport http --scope user reading https://reading-mcp.alfredji.com/mcp --client-id claude-reading --client-secret --callback-port 33418`, then `/mcp` to sign in.
 - Jobs on mac13: header `Authorization: Bearer $JOB_TOKEN`.
 
 ## Rollback

@@ -96,7 +96,7 @@ async function api(req, res, path) {
 }
 
 function resourceMetadata(res) {
-  return send(res, 200, { resource: MCP_URL, authorization_servers: env.KC_ISSUER ? [env.KC_ISSUER] : [], bearer_methods_supported: ['header'], resource_name: 'Reading shelf' });
+  return send(res, 200, { resource: MCP_URL, authorization_servers: env.KC_ISSUER ? [env.KC_ISSUER] : [], scopes_supported: ['reading'], bearer_methods_supported: ['header'], resource_name: 'Reading shelf' });
 }
 
 const server = createServer(async (req, res) => {

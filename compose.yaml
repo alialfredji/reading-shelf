@@ -6,7 +6,7 @@ services:
     container_name: ps-reading-shelf
     restart: unless-stopped
     env_file:
-      - ../../secrets/apps/reading-shelf.env       # DATABASE_URL (from mac13ctl provision-db)
+      - ../../secrets/apps/reading_shelf.env       # DATABASE_URL (from mac13ctl provision-db)
       - ../../secrets/apps/reading-shelf.app.env   # Access, Keycloak and job token settings
     environment:
       PORT: "3000"

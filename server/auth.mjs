@@ -37,10 +37,9 @@ export async function checkBearer(req) {
   if (!env.KC_ISSUER) return null;
   kcJwks ||= createRemoteJWKSet(new URL(`${env.KC_ISSUER}/protocol/openid-connect/certs`));
   try {
-    const { payload } = await jwtVerify(token, kcJwks, { issuer: env.KC_ISSUER });
+    const { payload } = await jwtVerify(token, kcJwks, { issuer: env.KC_ISSUER, audience: env.PUBLIC_MCP_URL });
     const azp = String(payload.azp || '').toLowerCase();
-    const user = String(payload.preferred_username || '').toLowerCase();
-    if (!list(env.KC_CLIENTS).includes(azp) || !list(env.KC_USERS).includes(user)) return null;
-    return { user, client: azp };
+    if (!list(env.KC_CLIENTS).includes(azp) || !env.KC_OWNER_SUB || payload.sub !== env.KC_OWNER_SUB) return null;
+    return { user: 'owner', client: azp };
   } catch { return null; }
 }
