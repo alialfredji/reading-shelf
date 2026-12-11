@@ -74,14 +74,15 @@ function upNext(){let l=openItems().filter(i=>i.status!=='reading');
 function renderShelf(){
   const now=items.filter(i=>i.status==='reading').sort((a,b)=>new Date(b.opened_at||0)-new Date(a.opened_at||0));
   const l=upNext(),ss=openItems().filter(inColl).length,nf=(S.kind?1:0)+(S.tag?1:0)+(S.sort!=='new'?1:0);
-  return `<section><div class="sechead"><span class="label">Reading now</span></div>
+  return `<nav class="sources phone-only" aria-label="Open elsewhere">${SOURCES.map(s=>`<a class="chip small" href="${s.u}" target="_blank" rel="noopener">${icon('ext','i sm')}${s.n}</a>`).join('')}</nav>
+  <section><div class="sechead"><span class="label">Reading now</span></div>
     ${now.length?`<div class="list">${now.map(i=>rowHTML(i,{now:1})).join('')}</div>`:`<p class="empty">Nothing in progress. Open something below to start.</p>`}</section>
   <section><div class="pickline"><span>Not sure what to read?</span>${[[5,'5 min'],[15,'15 min'],[60,'Longer']].map(([v,t])=>`<button class="chip small" data-pick="${v}">${t}</button>`).join('')}</div></section>
   <section><div class="sechead"><span class="label">Up next · ${l.length}</span><button class="textbtn" data-act="filter">${icon('settings','i sm')}Filter${nf?` <span class="n">${nf}</span>`:''}</button></div>
     ${nf?`<div class="activef">${S.kind?`<button class="chip small" aria-pressed="true" data-clear="kind">${esc(kindName(S.kind))} ${icon('x','i sm')}</button>`:''}${S.tag?`<button class="chip small" aria-pressed="true" data-clear="tag">#${esc(S.tag)} ${icon('x','i sm')}</button>`:''}${S.sort!=='new'?`<button class="chip small" aria-pressed="true" data-clear="sort">${S.sort==='old'?'Oldest':'Shortest'} first ${icon('x','i sm')}</button>`:''}</div>`:''}
     <div class="list">${l.length?l.map(i=>rowHTML(i)).join(''):`<p class="empty">Nothing matches.<br><button class="btn ghost" data-act="clear">Clear filters</button></p>`}</div>
     ${!nf&&ss?`<button class="coll" data-settag="${SS}"><div class="body"><div class="t">Substack saved</div><div class="s">${ss} articles from your Substack list</div></div>${icon('chev','i sm')}</button>`:''}</section>
-  <div class="foot phone-only">${SOURCES.map(s=>`<a href="${s.u}" target="_blank" rel="noopener">${icon('ext','i sm')}${s.n}</a>`).join('')}</div>`}
+`}
 function renderDone(){const l=items.filter(i=>i.status===S.doneSeg).sort((a,b)=>new Date(b.finished_at||b.opened_at||b.added_at)-new Date(a.finished_at||a.opened_at||a.added_at));
   return `<section><div class="seg" role="group" style="max-width:320px">${[['read','Read'],['skipped','Skipped']].map(([v,t])=>`<button aria-pressed="${S.doneSeg===v}" data-seg="${v}">${t} · ${items.filter(i=>i.status===v).length}</button>`).join('')}</div>
   <div class="list" style="margin-top:8px">${l.length?l.map(i=>rowHTML(i)).join(''):'<p class="empty">Nothing here yet.</p>'}</div></section>`}
@@ -103,7 +104,9 @@ function render(){
   document.querySelectorAll('[data-count=done]').forEach(e=>e.textContent=items.filter(i=>i.status==='read').length)}
 
 /* ---------- data ---------- */
-const SOURCES=[{n:'YouTube Watch later',u:'https://www.youtube.com/playlist?list=WL'},{n:'Substack saved',u:'https://substack.com/inbox/saved'}];
+// Plain https links: on a phone with the app installed, iOS and Android open the app; otherwise a new browser tab.
+const SOURCES=[{n:'YouTube Watch later',u:'https://www.youtube.com/playlist?list=WL'},{n:'Substack saved',u:'https://substack.com/inbox/saved'},
+  {n:'Substack',u:'https://substack.com/home'},{n:'Threads',u:'https://www.threads.com/'},{n:'LinkedIn',u:'https://www.linkedin.com/feed/'}];
 async function load(){try{const [a,b]=await Promise.all([api('GET','/api/items'),api('GET','/api/settings')]);
     items=a.items;if(b.settings&&Object.keys(b.settings).length){Object.assign(settings,b.settings);try{localStorage.setItem('rs-settings',JSON.stringify(settings))}catch(e){}applySettings()}
     loaded=true}catch(e){if(!loaded)$('view').innerHTML=`<p class="empty">Could not load your shelf. ${esc(e.message)}<br><button class="btn ghost" data-act="reload">Try again</button></p>`;return}

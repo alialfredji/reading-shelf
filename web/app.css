@@ -75,8 +75,9 @@ section{margin-top:22px}
 .pickline span{color:var(--muted);font-size:14px;flex-basis:100%}
 .pickline .chip{flex:1;justify-content:center}
 .activef{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
-.foot{margin-top:36px;padding-top:16px;box-shadow:0 -1px 0 var(--line);display:flex;gap:4px 16px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
-.foot a{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.sources{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:14px calc(-1*var(--g)) 0;padding:2px var(--g)}
+.sources::-webkit-scrollbar{display:none}
+.sources .chip svg{color:var(--faint)}
 
 /* controls */
 .btn{height:44px;padding:0 16px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px;transition:transform .15s var(--ease);white-space:nowrap}
