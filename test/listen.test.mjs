@@ -88,3 +88,21 @@ test('only known voices', async () => {
   assert.equal(await L.pickVoice('nope'), 'af_heart');
   assert.deepEqual(await L.voices(), ['af_heart', 'bf_emma']);
 });
+
+test('a second voice is a second copy; the first one stays', async () => {
+  const text = 'Voice one here. Voice two here.';
+  const a = L.createJob({ title: 'V', text, voice: 'af_heart', shelf_id: 'item-v' });
+  await until(() => a.status === 'done');
+  const b = L.createJob({ title: 'V', text, voice: 'bf_emma', shelf_id: 'item-v' });
+  await until(() => b.status === 'done');
+  assert.deepEqual(L.voicesFor('item-v').map(v => v.voice), ['bf_emma', 'af_heart']);
+  assert.equal(L.forItem('item-v').id, b.id, 'the last used voice opens');
+  assert.equal(L.createJob({ title: 'V', text, voice: 'af_heart', shelf_id: 'item-v' }).status, 'done', 'switching back is instant');
+});
+
+test('a sample per known voice', async () => {
+  const f = await L.sampleFile('bf_emma');
+  assert.ok(fs.statSync(f).size > 500);
+  assert.ok(!fs.existsSync(f + '.part'));
+  assert.equal(await L.sampleFile('zz_other'), null);
+});

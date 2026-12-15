@@ -54,6 +54,7 @@ export async function init(database) {
   try { ahead = { ...ahead, ...JSON.parse(await fsp.readFile(path.join(DATA, 'ahead.json'), 'utf8')) }; } catch {}
   if (!ahead.since) { ahead.since = new Date().toISOString(); await saveAhead(); }   // only items added from now on
   kick();
+  setTimeout(makeSamples, 3_000).unref();
   setTimeout(sweep, 5_000).unref();
   setInterval(sweep, 60_000).unref();
 }
@@ -75,6 +76,12 @@ export function forItem(itemId) {
   if (!mine.length) return null;
   const rank = j => j.status === 'done' ? 2 : growing(j) ? 2 : j.audioSec > 0 ? 1 : 0;
   return mine.sort((a, b) => rank(b) - rank(a) || b.touched - a.touched)[0];
+}
+// Every voice an item has audio in, for the voice list. Last used first.
+export function voicesFor(itemId) {
+  return [...jobs.values()].filter(j => j.shelf_id === itemId && (j.status === 'done' || growing(j) || j.audioSec > 0))
+    .sort((a, b) => b.touched - a.touched)
+    .map(j => ({ voice: j.voice, id: j.id, status: j.status, pct: Math.round(100 * j.done / j.segments.length), seconds: Math.round(j.audioSec) }));
 }
 // Small summary for shelf rows.
 export function summary(itemId) {
@@ -212,13 +219,22 @@ export async function voices() {
 }
 export const pickVoice = async v => (await voices().catch(() => [DEFAULT_VOICE])).includes(v) ? v : DEFAULT_VOICE;
 
+// A short sample per voice, made once. All of them are made at start, so the voice list plays them at once.
+let samplesOk = false, sampling = false;
+async function makeSamples() {
+  if (sampling) return; sampling = true;
+  try { for (const v of await voices()) await sampleFile(v); samplesOk = true; }
+  catch (e) { voiceCache = null; console.error('listen samples', e.message); }
+  finally { sampling = false; }
+}
 // A short sample per voice, made once.
 export async function sampleFile(v) {
   if (!(await voices()).includes(v)) return null;
   const f = path.join(DATA, `sample-${v}.mp3`);
   if (!fs.existsSync(f)) {
     const pcm = await tts('Here is how I sound. I can read your saved articles aloud while you walk, cook or drive.', v);
-    await new Promise((ok, no) => { const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '64k', f]); ff.on('close', c => c ? no(new Error('ffmpeg')) : ok()); ff.stdin.end(pcm); });
+    await new Promise((ok, no) => { const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '64k', '-f', 'mp3', f + '.part']); ff.on('close', c => c ? no(new Error('ffmpeg')) : ok()); ff.stdin.end(pcm); });
+    await fsp.rename(f + '.part', f);   // never serve a half-written sample
   }
   return f;
 }
@@ -226,6 +242,7 @@ export async function sampleFile(v) {
 // Make audio ahead for items added since this feature went live, if the setting is on (default on).
 let sweeping = false;
 export async function sweep() {
+  if (!samplesOk) makeSamples();   // the voice server was down at start
   if (sweeping || !db || env.LISTEN_AHEAD === '0') return; sweeping = true;
   try {
     const s = await db.getSettings();
@@ -279,12 +296,12 @@ export async function handle(req, res, p, { send, readJson }) {
   if ((m = p.match(/^\/api\/listen\/voices\/([a-z]{2}_[a-z]+)\.mp3$/))) {
     const f = await sampleFile(m[1]);
     if (!f) return send(res, 404, { error: 'No such voice' }), true;
-    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=86400' });
+    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=2592000' });
     fs.createReadStream(f).pipe(res); return true;
   }
   if ((m = p.match(/^\/api\/listen\/item\/([^/]+)$/)) && req.method === 'GET') {
     const j = forItem(decodeURIComponent(m[1]));
-    return send(res, 200, { job: j ? pub(j) : null, sec_per_segment: secPerSeg }), true;
+    return send(res, 200, { job: j ? pub(j) : null, voices: voicesFor(decodeURIComponent(m[1])), sec_per_segment: secPerSeg }), true;
   }
   if (p === '/api/listen/jobs' && req.method === 'GET') return send(res, 200, { jobs: listJobs().slice(0, 60) }), true;
   if (p === '/api/listen/jobs' && req.method === 'POST') {
@@ -296,9 +313,8 @@ export async function handle(req, res, p, { send, readJson }) {
     if (!it && !from) return send(res, 404, { error: 'Not on your shelf' }), true;
     const text = it ? itemText(it) : from.text;
     if (!text.trim()) return send(res, 400, { error: 'No saved text to read aloud yet.' }), true;
+    // Another voice is a second copy. The old one stays, so switching back is instant; if it was unfinished it waits its turn.
     const job = createJob({ title: it ? it.title : from.title, text, voice, shelf_id: itemId, prio: 1 });
-    // switching voice: the unfinished copy in the old voice stops, so it does not hold up the new one
-    if (from && from !== job && from.status !== 'done') await removeJob(from);
     return send(res, 200, { job: pub(job) }), true;
   }
   if ((m = p.match(/^\/api\/listen\/jobs\/([a-f0-9]{16})$/))) {

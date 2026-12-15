@@ -192,7 +192,7 @@ kbd{font:500 11px var(--mono);padding:1px 5px;border-radius:4px;box-shadow:inset
 
 /* listen: read/listen switch, rows, cards */
 .reader .top .modeseg{flex:none;padding:2px;margin-left:2px}
-.reader .top .modeseg button{height:34px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
+.reader .top .modeseg button{height:40px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
 .meta .lnote{display:inline-flex;align-items:center;gap:4px}
 .lcard{padding:16px;border-radius:12px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);color:var(--body);font-size:15.5px;margin-bottom:24px}
 .lcard p{margin-top:6px}.lcard .hint{margin-top:8px}
@@ -255,7 +255,6 @@ body.reading .player{bottom:0;padding-bottom:env(safe-area-inset-bottom)}
 .vrow:first-child{box-shadow:none}
 .vrow .pick{flex:1;display:flex;align-items:center;gap:10px;min-height:56px}
 .vrow .pick b{font-weight:600}
-.vrow .pick span{font:12px var(--mono);color:var(--muted)}
 .vrow .pick svg{color:var(--fg);margin-left:auto;margin-right:4px}
 .sh-body .hint svg{vertical-align:-2px}
 

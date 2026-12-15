@@ -125,10 +125,20 @@ setInterval(()=>{if(document.visibilityState==='visible'&&!sheet.classList.conta
 const reader=$('reader');let readerItem=null,readerFull=null,progT,pollT;
 /* Read or Listen: one switch at the top of the reader, remembered for the next item. */
 function paintMode(){document.querySelectorAll('#rMode [data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===settings.mode))}
-function renderReaderBody(){const full=readerFull;if(!full||S.readId!==full.id)return;paintMode();
-  if(settings.mode==='listen')Listen.show(full,$('rText'));else{Listen.leave();$('rText').innerHTML=bodyHTML(full)}}
-function setMode(m){if(settings.mode===m)return;settings.mode=m;saveSettings();const top=reader.scrollTop;renderReaderBody();
-  if(m==='read')requestAnimationFrame(()=>{const it=readerFull&&byId(readerFull.id),max=reader.scrollHeight-reader.clientHeight;if(it&&it.progress>.02&&max>0)reader.scrollTop=it.progress*max;else reader.scrollTop=Math.min(top,140);onReaderScroll()})}
+function renderReaderBody(o){const full=readerFull;if(!full||S.readId!==full.id)return;paintMode();
+  if(settings.mode==='listen')Listen.show(full,$('rText'),o);else{Listen.leave();$('rText').innerHTML=bodyHTML(full)}}
+/* Switching keeps your place: Listen starts at the paragraph you were reading, Read opens at the line being spoken. */
+const normText=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+const BLOCKS='p,li,h1,h2,h3,h4,h5,h6,blockquote,td';
+function readSpot(){const els=[...($('rText')?.querySelectorAll(`.prose:not(.ltext) :is(${BLOCKS})`)||[])];if(!els.length||reader.scrollTop<60)return null;
+  const el=els.find(e=>e.getBoundingClientRect().bottom>90)||els[els.length-1];return{text:el.textContent,frac:els.indexOf(el)/els.length}}
+function goReadSpot(sp){if(!sp)return false;const key=normText(sp.text).slice(0,60);if(!key)return false;
+  const els=[...$('rText').querySelectorAll(`.prose:not(.ltext) :is(${BLOCKS})`)];
+  const el=els.find(e=>{const n=normText(e.textContent);return n&&(n.includes(key)||(n.length>=20&&key.includes(n.slice(0,60))))})||els[Math.floor(sp.frac*els.length)];
+  if(!el)return false;reader.scrollTop+=el.getBoundingClientRect().top-90;return true}
+function setMode(m,o={}){if(settings.mode===m&&!o.spot)return;const spot=o.spot||(m==='listen'?readSpot():Listen.spot());
+  settings.mode=m;saveSettings();const top=reader.scrollTop;renderReaderBody({spot,play:!!o.play});
+  if(m==='read')requestAnimationFrame(()=>{if(!goReadSpot(spot)){const it=readerFull&&byId(readerFull.id),max=reader.scrollHeight-reader.clientHeight;if(it&&it.progress>.02&&max>0)reader.scrollTop=it.progress*max;else reader.scrollTop=Math.min(top,140)}onReaderScroll()})}
 function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurify.sanitize(marked.parse(md||''));
   d.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}else if(!/^#(read|note)\//.test(h))a.removeAttribute('href')});
   return d.innerHTML}
@@ -151,7 +161,7 @@ async function openReader(id){
     readerFull=full;renderReaderBody();renderReaderHead();
     if(full.body_status==='pending')pollT=setTimeout(()=>S.readId===id&&openReader(id),6000);
     if(settings.mode!=='listen')requestAnimationFrame(()=>{const max=reader.scrollHeight-reader.clientHeight;
-      if(it.progress>.02&&it.progress<.98&&max>0){reader.scrollTop=it.progress*max;toast(`Back where you stopped · ${pct(it)}%`)}onReaderScroll()});
+      if(it.progress>.02&&it.progress<.98&&max>0){reader.scrollTop=it.progress*max;toast(`Back where you stopped, ${pct(it)}%`)}onReaderScroll()});
     api('PATCH','/api/items/'+encodeURIComponent(id),{opened_at:new Date().toISOString()}).then(r=>Object.assign(it,r.item)).catch(()=>{})}
   catch(e){$('rText').innerHTML=`<div class="notice">Could not load the text. ${esc(e.message)}</div>`}}
 async function openNote(slug){S.readId=null;readerItem=null;readerFull=null;Listen.leave();document.body.classList.add('reading');$('rMore').hidden=true;$('rMode').hidden=true;
