@@ -1,6 +1,8 @@
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# ffmpeg turns the voice's raw audio into one MP3 per item
+RUN apk add --no-cache ffmpeg && mkdir -p /data && chown node:node /data
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server ./server

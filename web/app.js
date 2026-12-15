@@ -9,14 +9,15 @@ copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.
 tag:'<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/>',
 shuffle:'<path d="m18 14 4 4-4 4M18 2l4 4-4 4M2 18h1.97a4 4 0 0 0 3.3-1.7l5.46-8.6A4 4 0 0 1 16.03 6H22M2 6h1.97a4 4 0 0 1 3.3 1.7l.58.9M22 18h-5.97a4 4 0 0 1-3.3-1.7l-.58-.9"/>',
 settings:'<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',type:'<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
-refresh:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'};
+refresh:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
+headphones:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>'};
 const icon=(n,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
 const hydrate=r=>r.querySelectorAll('svg[data-i]').forEach(s=>{s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.innerHTML=P[s.dataset.i]||''});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 
 /* ---------- settings ---------- */
-const DEFAULTS={textSize:18,font:'sans',spacing:'normal',width:'normal',theme:'system',autoReading:true};
+const DEFAULTS={textSize:18,font:'sans',spacing:'normal',width:'normal',theme:'system',autoReading:true,mode:'read',listenVoice:'af_heart',listenSpeed:1,listenAhead:true};
 let settings={...DEFAULTS};
 try{Object.assign(settings,JSON.parse(localStorage.getItem('rs-settings')||'{}'))}catch(e){}
 const mq=matchMedia('(prefers-color-scheme: dark)');
@@ -58,7 +59,7 @@ function ago(d){const n=days(d),dt=new Date(d);if(n<=0)return'today';if(n===1)re
 const mins=m=>m>=60?(m%60?Math.floor(m/60)+'h '+m%60+'m':m/60+' h'):m+' min';
 
 /* ---------- rows ---------- */
-function meta(i){const by=i.added_by==='claude'?' · from Claude':'';return `<div class="meta"><span>${esc(kindName(i.kind))} · ${mins(i.minutes)} · ${ago(i.added_at)}${by}</span></div>`}
+function meta(i){const by=i.added_by==='claude'?' · from Claude':'';return `<div class="meta"><span>${esc(kindName(i.kind))} · ${mins(i.minutes)} · ${ago(i.added_at)}${by}</span>${typeof Listen!=='undefined'?Listen.rowNote(i):''}</div>`}
 function rowHTML(i,o={}){return `<div class="rowwrap" data-row="${esc(i.id)}"><div class="reveal">${icon('check','i sm')}Read</div><div class="rowin">
   <button class="row" data-read="${esc(i.id)}"><div class="t">${isNew(i)?'<i class="dot" title="New"></i>':''}<span>${esc(i.title)}</span></div>
   ${i.why?`<div class="w">${esc(i.why)}</div>`:''}${meta(i)}
@@ -121,7 +122,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setInterval(()=>{if(document.visibilityState==='visible'&&!sheet.classList.contains('open'))load()},120000);
 
 /* ---------- reader ---------- */
-const reader=$('reader');let readerItem=null,progT,pollT;
+const reader=$('reader');let readerItem=null,readerFull=null,progT,pollT;
+/* One view for reading and listening: the text is always the normal page. Listen adds a player at the top and lights the spoken sentence. */
+function renderReaderBody(){const full=readerFull;if(!full||S.readId!==full.id)return;$('rText').innerHTML=bodyHTML(full);Listen.show(full,$('rText'))}
 function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurify.sanitize(marked.parse(md||''));
   d.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}else if(!/^#(read|note)\//.test(h))a.removeAttribute('href')});
   return d.innerHTML}
@@ -137,25 +140,26 @@ function bodyHTML(it){const st=it.body_status;
 async function openReader(id){
   const it=byId(id);if(!it)return closeReader();
   S.readId=id;readerItem=it;document.body.classList.add('reading');clearTimeout(pollT);
-  $('rTitle').textContent=it.title;$('rMore').hidden=false;
+  $('rTitle').textContent=it.title;$('rMore').hidden=false;$('rListen').hidden=false;readerFull=null;
   $('rBody').innerHTML=`<div class="head" id="rHead"></div><div id="rText"><p class="empty">Loading…</p></div><div class="endbox" id="rEnd"><p>Done with this one?</p><button class="btn primary" data-act="finish" data-id="${esc(id)}">${icon('check','i sm')}Mark as read</button></div>`;
   renderReaderHead();reader.classList.add('open');reader.scrollTop=0;onReaderScroll();
   try{const full=(await api('GET','/api/items/'+encodeURIComponent(id))).item;if(S.readId!==id)return;Object.assign(it,full,{body_md:undefined});
-    $('rText').innerHTML=bodyHTML(full);renderReaderHead();
+    readerFull=full;renderReaderBody();renderReaderHead();
     if(full.body_status==='pending')pollT=setTimeout(()=>S.readId===id&&openReader(id),6000);
-    requestAnimationFrame(()=>{const max=reader.scrollHeight-reader.clientHeight;
-      if(it.progress>.02&&it.progress<.98&&max>0){reader.scrollTop=it.progress*max;toast(`Back where you stopped · ${pct(it)}%`)}onReaderScroll()});
+    if(S.listenNext){S.listenNext=false;Listen.start()}
+    else if(Listen.playingItem()!==id)requestAnimationFrame(()=>{const max=reader.scrollHeight-reader.clientHeight;
+      if(it.progress>.02&&it.progress<.98&&max>0){reader.scrollTop=it.progress*max;toast(`Back where you stopped, ${pct(it)}%`)}onReaderScroll()});
     api('PATCH','/api/items/'+encodeURIComponent(id),{opened_at:new Date().toISOString()}).then(r=>Object.assign(it,r.item)).catch(()=>{})}
   catch(e){$('rText').innerHTML=`<div class="notice">Could not load the text. ${esc(e.message)}</div>`}}
-async function openNote(slug){S.readId=null;readerItem=null;document.body.classList.add('reading');$('rMore').hidden=true;
+async function openNote(slug){S.readId=null;readerItem=null;readerFull=null;Listen.leave();document.body.classList.add('reading');$('rMore').hidden=true;$('rListen').hidden=true;
   $('rBody').innerHTML='<p class="empty">Loading…</p>';reader.classList.add('open');reader.scrollTop=0;
   try{const d=(await api('GET','/api/docs/'+encodeURIComponent(slug))).doc;$('rTitle').textContent=d.title;
     $('rBody').innerHTML=`<div class="head"><div class="label">Linked note</div><h1>${esc(d.title)}</h1></div><div class="prose">${mdToHtml(d.body_md)}</div>`}
   catch(e){$('rBody').innerHTML=`<div class="notice">Could not load this note.</div>`}onReaderScroll()}
-function closeReader(){reader.classList.remove('open');document.body.classList.remove('reading');S.readId=null;readerItem=null;clearTimeout(pollT);render()}
+function closeReader(){reader.classList.remove('open');document.body.classList.remove('reading');S.readId=null;readerItem=null;readerFull=null;Listen.leave();clearTimeout(pollT);render()}
 function onReaderScroll(){const max=reader.scrollHeight-reader.clientHeight,f=max>0?Math.min(1,reader.scrollTop/max):1;
   $('rProg').style.width=(f*100)+'%';$('rTop').classList.toggle('scrolled',reader.scrollTop>80);closePop();
-  const it=S.readId&&byId(S.readId);if(!it||max<=0||!$('rText')?.querySelector('.prose'))return;
+  const it=S.readId&&byId(S.readId);if(!it||max<=0||!$('rText')?.querySelector('.prose:not(.ltext)'))return;
   clearTimeout(progT);progT=setTimeout(()=>{if(S.readId!==it.id)return;const body={progress:f};
     if(settings.autoReading&&it.status==='unread'&&f>.1){body.status='reading';it.status='reading';it.opened_at=new Date().toISOString();toast('Moved to Reading now',()=>patch(it.id,{status:'unread'}));renderReaderHead()}
     it.progress=f;api('PATCH','/api/items/'+encodeURIComponent(it.id),body).catch(()=>{})},1200)}
@@ -174,7 +178,8 @@ function closeSheet(){if(!sheet.classList.contains('open'))return;sheet.classLis
 /* ---------- item menu ---------- */
 const pop=$('pop');
 function menuItems(it){const a=[],id=esc(it.id);
-  if(S.readId!==it.id)a.push(`<button class="mi" data-read="${id}">${icon('read','i sm')}Read</button>`);
+  if(S.readId!==it.id)a.push(`<button class="mi" data-read="${id}" data-as="read">${icon('read','i sm')}Read</button>`);
+  if(S.readId!==it.id&&(it.has_body||it.listen))a.push(`<button class="mi" data-read="${id}" data-as="listen">${icon('headphones','i sm')}Listen</button>`);
   if(it.url)a.push(`<a class="mi" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext','i sm')}Open original</a>`);
   a.push('<div class="msep"></div>');
   if(it.status!=='reading')a.push(`<button class="mi" data-status="reading" data-id="${id}">${icon('play','i sm')}Start reading</button>`);
@@ -254,8 +259,12 @@ function settingsSheet(readingOnly){const seg=(key,opts)=>`<div class="seg">${op
     <div class="field"><div class="flabel">Line width</div>${seg('width',[['narrow','Narrow'],['normal','Normal'],['wide','Wide']])}</div></div>
   ${readingOnly?'':`<div class="group"><div class="field"><div class="flabel">Theme</div>${seg('theme',[['system','System'],['light','Light'],['dark','Dark']])}</div>
     <label class="swrow"><span>Move to Reading now when I scroll<small>After about 10% of a note.</small></span><input type="checkbox" class="switch" id="autoR" ${settings.autoReading?'checked':''}></label></div>
+  <div class="group"><div class="flabel">Listening</div>
+    <button class="swrow" data-act="voice" style="width:100%"><span>Voice<small>Used for new audio.</small></span><span class="mono">${esc(Listen.vname())} ›</span></button>
+    <label class="swrow"><span>Make audio ahead for new items<small>Anything added from now on, up to an hour long. Older items get a button.</small></span><input type="checkbox" class="switch" id="autoL" ${settings.listenAhead!==false?'checked':''}></label></div>
   <div class="group"><p class="hint">Claude can add for you: say "add this to my reading list" in Claude Code or the Claude app.</p></div>`}`);
-  const a=$('autoR');if(a)a.onchange=()=>{settings.autoReading=a.checked;saveSettings()}}
+  const a=$('autoR');if(a)a.onchange=()=>{settings.autoReading=a.checked;saveSettings()}
+  const l=$('autoL');if(l)l.onchange=()=>{settings.listenAhead=l.checked;saveSettings()}}
 
 /* ---------- toast ---------- */
 let tt;function toast(msg,undo){const t=$('toast');$('toastMsg').textContent=msg;const ub=$('toastUndo');ub.style.display=undo?'':'none';
@@ -295,7 +304,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-act],[data-read],[data-menu],[data-tab],[data-status],[data-seg],[data-edit],[data-setkind],[data-untag],[data-addtag],[data-settag],[data-clear],[data-fkind],[data-ftag],[data-sort],[data-pick],[data-set],a.mi');if(!t)return;
   const d=t.dataset;
   if(t.matches('a.mi')){closePop();closeSheet();return}
-  if(d.read){closeSheet();closePop();if(S.searching){S.searching=false}location.hash='read/'+encodeURIComponent(d.read)}
+  if(d.read){closeSheet();closePop();if(S.searching){S.searching=false}S.listenNext=d.as==='listen';location.hash='read/'+encodeURIComponent(d.read)}
   else if(d.menu)openMenu(d.menu,t);
   else if(d.tab){S.searching=false;S.tab=d.tab;location.hash=d.tab;render()}
   else if(d.status){closePop();if(sheetKind==='menu')closeSheet();patch(d.id,{status:d.status},MSG[d.status])}
@@ -313,6 +322,7 @@ document.addEventListener('click',e=>{
   else if(d.set){settings[d.set]=d.val;saveSettings();sheet.querySelectorAll(`[data-set="${d.set}"]`).forEach(b=>b.setAttribute('aria-pressed',b===t))}
   else switch(d.act){
     case'add':addSheet();break;
+    case'voice':Listen.voiceSheet();break;
     case'reload':location.reload();break;
     case'close':closeSheet();break;
     case'search':openSearch();break;
@@ -346,7 +356,7 @@ if(window.visualViewport)visualViewport.addEventListener('resize',()=>document.d
 async function route(){const h=decodeURIComponent(location.hash.slice(1));closeSheet();closePop();
   if(h.startsWith('read/')){if(!loaded)await load();return openReader(h.slice(5))}
   if(h.startsWith('note/'))return openNote(h.slice(5));
-  reader.classList.remove('open');document.body.classList.remove('reading');S.readId=null;readerItem=null;
+  reader.classList.remove('open');document.body.classList.remove('reading');S.readId=null;readerItem=null;readerFull=null;Listen.leave();
   S.tab=h==='done'?'done':'shelf';render()}
 addEventListener('hashchange',route);
 $('sideSources').innerHTML=SOURCES.map(s=>`<a class="navi" href="${s.u}" target="_blank" rel="noopener">${s.n}</a>`).join('');

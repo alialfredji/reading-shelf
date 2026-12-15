@@ -14,6 +14,10 @@ services:
       MCP_HOSTS: reading-mcp.alfredji.com
       PUBLIC_WEB_URL: https://read.alfredji.com
       PUBLIC_MCP_URL: https://reading-mcp.alfredji.com/mcp
+      TTS_URL: http://host.docker.internal:8881    # Kokoro, native on mac13 (launchd, see voice/README.md)
+      AUDIO_DIR: /data
+    volumes:
+      - ../../data/reading-shelf-audio:/data         # MP3s and their sentence timings
     networks: [edge, database]
     logging:
       driver: json-file

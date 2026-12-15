@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.alialfredji.personal-server.kokoro</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/admin/dev/personal-server/data/kokoro-native/.venv/bin/python</string>
+        <string>/Users/admin/dev/personal-server/apps/listen-lab/voice/server.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>OMP_NUM_THREADS</key>
+        <string>6</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>Nice</key>
+    <integer>5</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/admin/dev/personal-server/logs/kokoro.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/admin/dev/personal-server/logs/kokoro.error.log</string>
+</dict>
+</plist>

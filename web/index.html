@@ -65,12 +65,37 @@
   <header class="top" id="rTop">
     <button class="iconbtn" data-act="back" aria-label="Back to shelf"><svg class="i" data-i="back"></svg></button>
     <span class="tt" id="rTitle"></span>
+    <button class="lbtn" id="rListen" aria-label="Listen"><svg class="i sm" data-i="headphones"></svg><span>Listen</span></button>
     <button class="iconbtn" data-act="settings" data-reading="1" aria-label="Text settings"><svg class="i" data-i="type"></svg></button>
     <button class="iconbtn" id="rMore" aria-label="Actions"><svg class="i" data-i="more"></svg></button>
   </header>
   <div class="prog"><i id="rProg"></i></div>
   <article class="art" id="rBody"></article>
 </div>
+
+<div class="player" id="player" hidden>
+  <div class="pl-mini" id="plMini">
+    <i class="pl-minibar"><i id="plMiniBar"></i></i>
+    <button class="pl-open" id="plOpen"><span class="pl-t" id="plTitle"></span><span class="pl-s" id="plSub"></span></button>
+    <button class="pl-play sm" id="plMiniPlay" aria-label="Play"></button>
+    <button class="iconbtn" id="plClose" aria-label="Close the player"><svg class="i sm" data-i="x"></svg></button>
+  </div>
+  <div class="pl-full" id="plFull" hidden>
+    <div class="pl-row">
+      <button class="iconbtn" id="plB15" aria-label="Back 15 seconds"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><small>15</small></button>
+      <button class="pl-play sm" id="plPlay" aria-label="Play"></button>
+      <button class="iconbtn" id="plF15" aria-label="Forward 15 seconds"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><small>15</small></button>
+      <span class="pl-gap"></span>
+      <span class="pl-chips"><button class="chip small" id="plSpeed" aria-label="Speed">1×</button><button class="chip small" id="plVoice" aria-label="Voice"><span id="plVoiceName">Heart</span></button></span>
+      <button class="iconbtn" id="plHide" aria-label="Stop listening"><svg class="i sm" data-i="x"></svg></button>
+    </div>
+    <div class="pl-scrub"><span class="mono" id="tNow">0:00</span><div class="scrub"><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Position"><div class="ready" id="readybar"></div></div><span class="mono" id="tTotal">0:00</span></div>
+    <div class="tmsg mono" id="tMsg"></div>
+    <div class="lstatus" id="lStatus" hidden></div>
+  </div>
+</div>
+<button class="pill" id="lFollow" hidden>Back to the spoken line</button>
+<audio id="audio" preload="auto"></audio>
 
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle">
@@ -85,5 +110,6 @@
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/app.js"></script>
+<script src="/listen.js"></script>
 </body>
 </html>
