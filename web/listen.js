@@ -377,7 +377,7 @@ const Listen = (() => {
   const prevSeg = () => { const i = segAt(audio.currentTime); const t = audio.currentTime - (segs[i]?.start || 0); playSeg(t > 1.5 ? i : Math.max(0, i - 1)); };
   const nextSeg = () => playSeg(Math.min(segs.length - 1, segAt(audio.currentTime) + 1));
   $('plPlay').onclick = toggle; $('plMiniPlay').onclick = toggle;
-  $('plB15').onclick = () => step(-15);
+  $('plB15').onclick = () => step(-15); $('plF15').onclick = () => step(15);
   $('plOpen').onclick = () => { if (job) location.hash = 'read/' + encodeURIComponent(job.item_id); };
   $('plClose').onclick = close; $('plHide').onclick = close; $('rListen').onclick = start;
   $('seek').addEventListener('input', e => { seeking = true; const t = e.target.value / 1000 * total(); $('tNow').textContent = fmt(t); e.target.style.setProperty('--p', e.target.value / 10 + '%'); });
