@@ -1,7 +1,9 @@
 'use strict';
 /* Listen mode for the reader. Ported from listen-lab.
    One <audio> element for the whole item, so it keeps playing with the phone locked.
-   The player bar is full inside the reader in Listen mode, and a mini bar everywhere else while something is loaded.
+   One view: the reader always shows the normal text. Listen adds a player at the top and lights the spoken
+   sentence with a CSS highlight, so the page itself is never rebuilt and selecting text still copies.
+   The bar is full at the top of the reader for the item it plays, and a mini bar everywhere else.
    Uses helpers from app.js: $, esc, icon, api, toast, openSheet, closeSheet, settings, saveSettings, byId, patch, reader. */
 const Listen = (() => {
   const audio = $('audio');
@@ -28,8 +30,8 @@ const Listen = (() => {
   const voice = () => settings.listenVoice || 'af_heart';
   const speed = () => +settings.listenSpeed || 1;
 
-  let job = null, segs = [], blocks = [], spans = [];
-  let view = null;                 // { itemId, el } while the reader shows an item in Listen mode
+  let job = null, segs = [], blocks = [], ranges = [], idx = [];   // ranges[i]: where sentence i sits in the page text
+  let view = null;                 // { itemId, el, it } while the reader shows an item
   let srcVersion = null;           // segments made when the current src was loaded, or 'final'
   let waiting = false;             // played everything made so far
   let pendingSeek = null, wantPlay = false;
@@ -55,58 +57,30 @@ const Listen = (() => {
     return job.done_segments ? job.ready_seconds / job.done_segments * job.total_segments : 0;
   }
 
-  /* ---------- reader: Listen mode ---------- */
-  // Called by the reader when it shows an item in Listen mode. Never starts making audio by itself.
-  // spot: where Ali was in Read mode ({ text, frac, offset }), so Listen starts there. play: start right away.
-  async function show(it, el, { spot = null, play = false } = {}) {
-    view = { itemId: it.id, el, it, spot };
-    if (job && job.item_id === it.id) {
-      renderView(); paintBar();
-      if (spot && (audio.paused || play)) goSpot(spot, play);
-      return;
-    }
-    el.innerHTML = '<p class="empty">Loading…</p>';
-    let r;
-    try { r = await api('GET', '/api/listen/item/' + encodeURIComponent(it.id)); } catch (e) { el.innerHTML = `<div class="notice">Could not load the audio. ${esc(e.message)}</div>`; return; }
-    if (!view || view.itemId !== it.id) return;
-    if (r.job && (play || !(job && !audio.paused))) return openJob(r.job.id, { spot, play });
-    el.innerHTML = r.job ? switchCard(r.job) : makeCard(it, spot);
+  /* ---------- reader ---------- */
+  // Called when the reader shows an item. Never starts making audio by itself.
+  function show(it, el) {
+    view = { itemId: it.id, el, it };
     paintBar();
+    if (viewing()) indexView();
   }
-  // The sentence that matches a spot from Read mode: same paragraph text, then the place in it.
-  function segOfSpot(sp) {
-    if (!sp || !segs.length) return null;
-    const key = normText(sp.text).slice(0, 60);
-    if (!key) return null;
-    let bi = blocks.findIndex(b => { const n = normText(b.text); return n && (n.includes(key) || (n.length >= 20 && key.includes(n.slice(0, 60)))); });
-    if (bi < 0) bi = Math.min(blocks.length - 1, Math.floor((sp.frac || 0) * blocks.length));
-    const mine = segs.map((s, i) => [s, i]).filter(([s]) => s.para === bi);
-    if (!mine.length) { const k = segs.findIndex(s => s.para >= bi); return k < 0 ? null : k; }
-    let pick = mine[0][1];
-    if (sp.offset) { const off = sp.offset * blocks[bi].text.length / Math.max(1, sp.text.length); for (const [s, i] of mine) if (s.from <= off + 1) pick = i; }
-    return pick;
+  // The Listen button in the reader header.
+  async function start() {
+    if (!view) return;
+    const it = view.it;
+    let r;
+    try { r = await api('GET', '/api/listen/item/' + encodeURIComponent(it.id)); } catch (e) { toast(`Could not load the audio. ${e.message}`); return; }
+    if (!view || view.itemId !== it.id) return;
+    if (r.job) return openJob(r.job.id, { play: true, fromScreen: true });
+    openSheet('listen', 'Listen', makeCard(it));
   }
-  // Move the loaded audio to a spot. If that part is not made yet, it starts there once it is.
-  function goSpot(spot, play) {
-    const i = segOfSpot(spot); if (i == null) return;
-    follow = true; $('lFollow').hidden = true;
-    if (ready(i) && srcVersion != null) {
-      spans[current]?.classList.remove('now'); current = i; spans[i]?.classList.add('now');
-      seekTo(segs[i].start + 0.01); if (play) resume();
-    } else { pendingSeek = { t: null, seg: i, play }; update(); }
-    requestAnimationFrame(() => scrollToSeg(i, true));   // after the view has drawn
-  }
-  // Where Listen is, for Read mode: the paragraph being spoken.
-  function spot() {
-    if (!viewing() || current < 0 || !segs[current]) return null;
-    const b = blocks[segs[current].para]; return b ? { text: b.text, frac: segs[current].para / blocks.length } : null;
-  }
-  function makeCard(it, spot) {
+  function makeCard(it) {
     const words = String(it.body_md || '').split(/\s+/).filter(Boolean).length;
-    if (!words) return `<div class="notice">There is no saved text to read aloud yet.${it.url ? `<br><a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext', 'i sm')}Open original</a>` : ''}</div>`;
+    if (!words) return `<p class="hint">There is no saved text to read aloud yet.</p>`;
     const listenMin = Math.max(1, Math.round(words / 160));
     const playing = job && !audio.paused ? `<p class="hint">This stops “${esc(job.title)}”.</p>` : '';
-    const mid = spot && spot.frac > 0.05 ? Math.max(1, Math.round(listenMin * spot.frac / 1.8)) : 0;
+    const f = scrolled();
+    const mid = f > 0.05 ? Math.max(1, Math.round(listenMin * f / 1.8)) : 0;
     const when = mid ? `It plays from where you are reading once that part is made, in about ${mins(mid)}.`
       : `It starts playing in a few seconds, while the rest is made${listenMin > 4 ? ` (about ${Math.max(1, Math.round(listenMin / 1.8))} min in all)` : ''}.`;
     return `<div class="lcard"><div class="label">No audio yet</div>
@@ -115,40 +89,84 @@ const Listen = (() => {
       ${mid ? `<button class="btn ghost" data-lmake="${esc(it.id)}" data-ltop>Start from the top</button>` : ''}
       <button class="btn ghost" data-lvoices>${ic('voice', 'i sm')}${esc(vname(voice()))}</button></div></div>`;
   }
-  function switchCard(j) {
-    const S = stateOf(j);
-    return `<div class="lcard"><div class="label">Now playing: ${esc(job.title)}</div>
-      <p><span class="tag ${S.cls}">${S.tag}</span> ${esc(S.detail)}</p>
-      <div class="acts"><button class="btn primary" data-lswitch="${j.id}">${ic('play', 'i sm')}Listen to this instead</button></div></div>`;
-  }
-  function leave() { view = null; spans = []; current = -1; paintBar(); }
+  const scrolled = () => { const m = reader.scrollHeight - reader.clientHeight; return reader.scrollTop < 60 || m <= 0 ? 0 : reader.scrollTop / m; };
+  function leave() { view = null; ranges = []; idx = []; current = -1; paintHL(); paintBar(); }
 
-  function renderView() {
-    if (!viewing()) return;
-    const out = []; let inList = false;
-    blocks.forEach((b, bi) => {
-      const mine = segs.map((s, i) => [s, i]).filter(([s]) => s.para === bi);
-      let html = '', at = 0;
-      for (const [s, i] of mine) {
-        html += esc(b.text.slice(at, s.from)) + `<span class="s wait" data-i="${i}">${esc(b.text.slice(s.from, s.from + s.len))}</span>`;
-        at = s.from + s.len;
+  // Find each spoken sentence in the page text. Letters and digits only, so markdown, links and spacing do not matter.
+  const LN = /[\p{L}\p{N}]/u;
+  const nz = t => { let o = ''; for (const c of String(t || '')) if (LN.test(c)) o += c.toLowerCase(); return o; };
+  function mapRanges(root) {
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('pre, script, style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    let norm = ''; const nodes = [], offs = [], ends = [];
+    for (let n; (n = tw.nextNode());) {
+      const t = n.data; let o = 0;
+      for (const c of t) {
+        if (LN.test(c)) { const l = c.toLowerCase(); norm += l; for (let k = 0; k < l.length; k++) { nodes.push(n); offs.push(o); ends.push(o + c.length); } }
+        o += c.length;
       }
-      html += esc(b.text.slice(at));
-      if (b.kind === 'li' && !inList) { out.push('<ul>'); inList = true; }
-      if (b.kind !== 'li' && inList) { out.push('</ul>'); inList = false; }
-      out.push(b.kind === 'h' ? `<h3>${html}</h3>` : b.kind === 'li' ? `<li>${html}</li>` : `<p>${html}</p>`);
-    });
-    if (inList) out.push('</ul>');
-    view.el.innerHTML = `<div class="lstatus" id="lStatus"></div><div class="prose ltext" id="lText">${out.join('')}</div>`;
-    view.el.querySelector('#lStatus').dataset.html = '';
-    spans = [...view.el.querySelectorAll('#lText .s')];
-    current = -1;
+    }
+    const out = []; let cur = 0;
+    for (const sg of segs) {
+      const key = nz(sg.text); let a = key ? norm.indexOf(key, cur) : -1;
+      if (a < 0 && key.length > 24) { a = norm.indexOf(key.slice(0, 24), cur); if (a - cur > 4000) a = -1; }
+      if (a < 0) { out.push(null); continue; }
+      const b = Math.min(norm.length, a + key.length) - 1;
+      const r = document.createRange(); r.setStart(nodes[a], offs[a]); r.setEnd(nodes[b], ends[b]);
+      out.push(r); cur = a + key.length;
+    }
+    return out;
+  }
+  function mapView() {
+    const prose = view.el.querySelector('.prose');
+    ranges = prose ? mapRanges(prose) : [];
+    idx = ranges.map((r, i) => r ? i : -1).filter(i => i >= 0);
+  }
+  function indexView(map = true) {
+    if (map) mapView();
+    current = -1; waitSig = '';
     update();
     requestAnimationFrame(() => pendingSeek?.seg != null ? scrollToSeg(pendingSeek.seg, true) : scrollToCurrent(true));
   }
+  // The highlight: the spoken sentence, and the part not made yet. Drawn over the text, so the page is untouched.
+  const HL = !!(window.CSS && CSS.highlights && window.Highlight);
+  let waitSig = '';
+  function paintHL() {
+    if (!HL) return;
+    const r = viewing() && ranges[current];
+    if (r) CSS.highlights.set('lnow', new Highlight(r)); else CSS.highlights.delete('lnow');
+    const sig = viewing() && job ? `${job.id}:${job.done_segments}:${job.status}` : '';
+    if (sig === waitSig) return; waitSig = sig;
+    const wait = sig ? ranges.filter((r, i) => r && !ready(i)) : [];
+    if (wait.length) CSS.highlights.set('lwait', new Highlight(...wait)); else CSS.highlights.delete('lwait');
+  }
+  const topEdge = () => $('rTop').getBoundingClientRect().bottom + (document.body.classList.contains('reading') && !$('player').hidden ? $('player').offsetHeight : 0);
+  const rectOf = i => ranges[i] ? ranges[i].getBoundingClientRect() : null;
+  const onScreen = i => { const r = rectOf(i); return !r || (r.bottom > topEdge() && r.top < innerHeight - 16); };
+  // First sentence on screen: where "play" starts when you scrolled away from the voice.
+  function firstOnScreen() {
+    if (!idx.length) return null;
+    const top = topEdge() + 4; let lo = 0, hi = idx.length - 1, ans = null;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (rectOf(idx[m]).bottom > top) { ans = idx[m]; hi = m - 1; } else lo = m + 1; }
+    return ans;
+  }
+  // The sentence under a tap.
+  function segAtPoint(x, y) {
+    let n, o;
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); n = p?.offsetNode; o = p?.offset; }
+    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); n = r?.startContainer; o = r?.startOffset; }
+    if (!n || !idx.length) return null;
+    let lo = 0, hi = idx.length - 1, ans = null;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1; let c;
+      try { c = ranges[idx[m]].comparePoint(n, o); } catch { return null; }
+      if (c === 0) return idx[m];
+      if (c > 0) { ans = idx[m]; lo = m + 1; } else hi = m - 1;
+    }
+    return ans;
+  }
 
   /* ---------- jobs ---------- */
-  async function openJob(id, { seekSeg = null, play = false, spot = null } = {}) {
+  async function openJob(id, { seekSeg = null, play = false, fromScreen = false } = {}) {
     clearInterval(poll);
     audio.pause(); audio.removeAttribute('src'); audio.load();
     srcVersion = null; waiting = false; current = -1; follow = true;
@@ -156,13 +174,13 @@ const Listen = (() => {
     try { b = await api('GET', '/api/listen/jobs/' + id); } catch (e) { toast(e.message); return; }
     if (growing(b.job)) api('POST', `/api/listen/jobs/${id}/open`).then(r => { if (job && job.id === id) { job = r.job; update(); } }).catch(() => {});   // what you open is made first
     job = b.job; segs = b.segments; blocks = b.blocks;
-    if (seekSeg == null && spot) seekSeg = segOfSpot(spot);
+    if (viewing()) mapView();
+    if (seekSeg == null && fromScreen && scrolled() > 0) seekSeg = firstOnScreen();
     if (seekSeg != null) pendingSeek = { t: segs[seekSeg]?.start ?? null, seg: seekSeg, play };
     else { const pos = store.get('lpos:' + id, 0); pendingSeek = pos > 1 ? { t: pos, play } : null; }
     wantPlay = play && !pendingSeek;
-    renderView();
     paintBar();
-    update();
+    if (viewing()) indexView(false); else update();
     if (growing(job)) poll = setInterval(refresh, 2500);
     mediaSession();
   }
@@ -171,7 +189,8 @@ const Listen = (() => {
     try {
       const { job: j } = await api('POST', '/api/listen/jobs', { item_id: itemId, voice: voice() });
       if (it) it.listen = { job: j.id, status: j.status, voice: j.voice, pct: 0, seconds: 0 };
-      await openJob(j.id, { play: true, spot: fromTop ? null : view?.spot });
+      closeSheet();
+      await openJob(j.id, { play: true, fromScreen: !fromTop });
       if (j.status !== 'done') toast('Making the audio. It plays as soon as the first part is ready.');
     } catch (e) { toast(e.message); }
   }
@@ -192,9 +211,8 @@ const Listen = (() => {
     clearInterval(poll);
     if (job) store.set('lpos:' + job.id, audio.currentTime);
     audio.pause(); audio.removeAttribute('src'); audio.load();
-    job = null; segs = []; blocks = []; spans = []; srcVersion = null; pendingSeek = null;
-    if (view) show(view.it, view.el);
-    paintBar();
+    job = null; segs = []; blocks = []; ranges = []; idx = []; current = -1; srcVersion = null; pendingSeek = null;
+    paintHL(); paintBar();
   }
 
   /* ---------- player bar ---------- */
@@ -205,16 +223,19 @@ const Listen = (() => {
     document.body.classList.toggle('pl-full', full);
     document.body.classList.toggle('pl-on', has);
     $('plFull').hidden = !full; $('plMini').hidden = full;
-    if (!has) { $('lFollow').hidden = true; $('lFromSel').hidden = true; }
+    $('rListen').hidden = full || !view;
+    if (view) { const l = byId(view.itemId)?.listen; $('rListen').classList.toggle('has', !!(l && l.status === 'done')); }
+    if (!has || !full) $('lFollow').hidden = true;
     if (has) { $('plTitle').textContent = job.title; $('plVoiceName').textContent = vname(job.voice); $('plSpeed').textContent = `${speed()}×`; }
     setBar();
   }
   function update() {
     if (!job) return;
-    spans.forEach((sp, i) => sp.classList.toggle('wait', !ready(i)));
+    paintHL();
     const S = stateOf(job);
-    const st = viewing() && view.el.querySelector('#lStatus');
-    if (st) {
+    const st = $('lStatus');
+    st.hidden = job.status === 'done';
+    if (!st.hidden) {
       const actions = growing(job) ? '<button class="chip small" data-lact="stop">Stop making</button>'
         : job.status === 'done' ? '' : '<button class="chip small" data-lact="again">Start again</button>';
       const html = `<span class="tag ${S.cls}">${S.tag}</span><span class="detail">${esc(S.detail)}</span><span class="acts">${actions}</span>`;
@@ -223,7 +244,7 @@ const Listen = (() => {
     const T = total();
     $('tTotal').textContent = (growing(job) ? '~' : '') + fmt(T);
     $('readybar').style.width = T ? `${Math.min(100, 100 * (job.ready_seconds || 0) / T)}%` : '0';
-    $('tMsg').textContent = waiting ? 'Waiting for audio…' : job.status === 'rendering' ? `making ${pct(job)}%` : (job.status === 'queued' || job.status === 'paused') ? `waiting, starts in ${waitMin(job.wait_seconds)}` : '';
+    $('tMsg').textContent = waiting ? 'Waiting for audio…' : '';
     if (job.status !== 'done') $('plSub').textContent = S.tag;
 
     // a spot we are waiting for (voice switch, or resume) is now ready
@@ -269,7 +290,7 @@ const Listen = (() => {
     if (job.ready_seconds && t < job.ready_seconds - 0.5) { loadSrc(t, !audio.paused); return; }
     toast('That part is not ready yet');
   }
-  function playSeg(i) { if (!ready(i)) return toast('That part is not ready yet'); follow = true; $('lFollow').hidden = true; seekTo(segs[i].start + 0.01); if (audio.paused) resume(); }
+  function playSeg(i) { if (!ready(i)) return toast('That part is not ready yet'); follow = true; $('lFollow').hidden = true; current = i; paintHL(); seekTo(segs[i].start + 0.01); if (audio.paused) resume(); }
 
   /* ---------- play that survives the lock screen ----------
      iPhone can drop the audio of a page that sat paused in the background. Then play() does nothing or fails.
@@ -306,7 +327,7 @@ const Listen = (() => {
     if (job.status === 'done') $('plSub').textContent = `${fmt(Math.max(0, (T - t) / speed()))} left`;
     if (segs.length && segs[0].start != null && srcVersion != null && audio.readyState >= 1) {
       const i = segAt(t);
-      if (i !== current) { spans[current]?.classList.remove('now'); current = i; spans[i]?.classList.add('now'); scrollToCurrent(); }
+      if (i !== current) { current = i; paintHL(); scrollToCurrent(); }
     }
     // near the end of a growing file: load the longer one
     if (srcVersion !== 'final' && srcVersion != null && !audio.paused && audio.duration && t > audio.duration - 1.5
@@ -347,6 +368,8 @@ const Listen = (() => {
     if (!audio.src) { wantPlay = true; toast('Starts as soon as the first audio is ready'); return; }
     if (audio.paused) {
       if (pendingSeek) { pendingSeek.play = true; toast('Plays as soon as your spot is ready'); return; }
+      // You scrolled away from the voice: play from what is on screen.
+      if (viewing() && current >= 0 && !onScreen(current)) { const v = firstOnScreen(); if (v != null && ready(v)) { playSeg(v); toast('Playing from where you are'); return; } }
       resume();
     } else hold();
   }
@@ -354,10 +377,9 @@ const Listen = (() => {
   const prevSeg = () => { const i = segAt(audio.currentTime); const t = audio.currentTime - (segs[i]?.start || 0); playSeg(t > 1.5 ? i : Math.max(0, i - 1)); };
   const nextSeg = () => playSeg(Math.min(segs.length - 1, segAt(audio.currentTime) + 1));
   $('plPlay').onclick = toggle; $('plMiniPlay').onclick = toggle;
-  $('plB15').onclick = () => step(-15); $('plF15').onclick = () => step(15);
-  $('plPrev').onclick = prevSeg; $('plNext').onclick = nextSeg;
-  $('plOpen').onclick = () => { if (!job) return; settings.mode = 'listen'; saveSettings(); location.hash = 'read/' + encodeURIComponent(job.item_id); };
-  $('plClose').onclick = close;
+  $('plB15').onclick = () => step(-15);
+  $('plOpen').onclick = () => { if (job) location.hash = 'read/' + encodeURIComponent(job.item_id); };
+  $('plClose').onclick = close; $('plHide').onclick = close; $('rListen').onclick = start;
   $('seek').addEventListener('input', e => { seeking = true; const t = e.target.value / 1000 * total(); $('tNow').textContent = fmt(t); e.target.style.setProperty('--p', e.target.value / 10 + '%'); });
   $('seek').addEventListener('change', e => { seeking = false; seekTo(e.target.value / 1000 * total()); });
 
@@ -380,40 +402,24 @@ const Listen = (() => {
   /* ---------- reading along ---------- */
   function scrollToCurrent(force) { if (follow || force) scrollToSeg(current, force); }
   function scrollToSeg(i, force) {
-    const sp = spans[i]; if (!sp || !viewing()) return;
-    const r = sp.getBoundingClientRect(), top = 72, bottom = innerHeight - $('player').offsetHeight - 24;
-    if (force || r.top < top || r.bottom > bottom) { autoScroll = Date.now(); reader.scrollBy({ top: r.top - (top + (bottom - top) * 0.3), behavior: force ? 'auto' : 'smooth' }); }
+    const r = viewing() && rectOf(i); if (!r) return;
+    const top = topEdge() + 12, bottom = innerHeight - 24;
+    if (force || r.top < top || r.bottom > bottom) { autoScroll = Date.now(); reader.scrollBy({ top: r.top - (top + (bottom - top) * 0.25), behavior: force ? 'auto' : 'smooth' }); }
   }
-  let autoScroll = 0;
-  const userScrolled = () => { if (Date.now() - autoScroll < 900 || !viewing() || audio.paused) return; follow = false; $('lFollow').hidden = false; };
+  let autoScroll = 0, scrollRaf = 0;
+  // Scrolling by hand while it plays stops the page from following. Scroll back to the voice and it follows again.
+  const userScrolled = () => { if (Date.now() - autoScroll < 900 || !viewing() || audio.paused) return; follow = false; };
   reader.addEventListener('wheel', userScrolled, { passive: true }); reader.addEventListener('touchmove', userScrolled, { passive: true });
+  reader.addEventListener('scroll', () => {
+    if (scrollRaf || !viewing()) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0; if (!viewing() || current < 0) return;
+      const on = onScreen(current);
+      if (on && !follow && Date.now() - autoScroll > 900) follow = true;
+      $('lFollow').hidden = on;
+    });
+  }, { passive: true });
   $('lFollow').onclick = () => { follow = true; $('lFollow').hidden = true; scrollToCurrent(true); };
-
-  // Select any text, then "Play from here" (Listen) or "Listen from here" (Read).
-  let selSeg = null, selSpot = null;
-  const BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, td';
-  document.addEventListener('selectionchange', () => {
-    const s = getSelection();
-    const node = s && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0).startContainer : null;
-    const el = node && (node.nodeType === 1 ? node : node.parentElement);
-    selSeg = null; selSpot = null;
-    const sp = el && el.closest('#lText .s, #lText p, #lText li, #lText h3');
-    if (sp && viewing()) { const i = sp.classList.contains('s') ? +sp.dataset.i : +(sp.querySelector('.s')?.dataset.i ?? NaN); if (Number.isFinite(i)) selSeg = i; }
-    const blk = !sp && settings.mode === 'read' && el && el.closest('#rText .prose:not(.ltext)') && el.closest(BLOCK);
-    if (blk) {
-      const all = [...blk.closest('.prose').querySelectorAll(BLOCK)];
-      const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(node, s.getRangeAt(0).startOffset);
-      selSpot = { text: blk.textContent, offset: pre.toString().length, frac: all.indexOf(blk) / Math.max(1, all.length) };
-    }
-    const on = selSeg != null || !!selSpot;
-    $('lFromSel').hidden = !on;
-    if (on) { $('lFromSel').textContent = selSpot ? 'Listen from here' : 'Play from here'; $('lFollow').hidden = true; }
-  });
-  $('lFromSel').onclick = () => {
-    const i = selSeg, sp = selSpot; getSelection().removeAllRanges(); $('lFromSel').hidden = true;
-    if (i != null) playSeg(i);
-    else if (sp) setMode('listen', { spot: sp, play: true });
-  };
 
   /* ---------- sheets: speed and voice ---------- */
   function speedSheet() {
@@ -452,15 +458,18 @@ const Listen = (() => {
         toast(nj.status === 'done' ? `Switched to ${vname(v)}` : `Making it in ${vname(v)} too. Your spot is kept.`);
         await openJob(nj.id, { seekSeg: at > 0 ? at : null, play: playing });
       } catch (err) { toast(err.message); }
-    } else { toast(`New audio uses ${vname(v)}`); if (view && !viewing()) show(view.it, view.el); }
+    } else { toast(`New audio uses ${vname(v)}`); if ($('sheet').classList.contains('open') && view && !viewing()) openSheet('listen', 'Listen', makeCard(view.it)); }
   }
   $('plSpeed').onclick = speedSheet; $('plVoice').onclick = voiceSheet;
 
   document.addEventListener('click', async e => {
-    const t = e.target.closest('[data-lspeed],[data-lsample],[data-lvoice],[data-lvoices],[data-lmake],[data-lswitch],[data-lact],#lText .s');
+    // Tap a sentence while the player is open: it plays from there. Selecting text never plays, so it copies as usual.
+    if (viewing() && e.target.closest('#rText .prose') && !e.target.closest('a, button, input') && !String(getSelection()).length) {
+      const i = segAtPoint(e.clientX, e.clientY); if (i != null) playSeg(i); return;
+    }
+    const t = e.target.closest('[data-lspeed],[data-lsample],[data-lvoice],[data-lvoices],[data-lmake],[data-lswitch],[data-lact]');
     if (!t) return;
     const d = t.dataset;
-    if (t.matches('#lText .s')) { if (!String(getSelection()).length) playSeg(+d.i); return; }
     if (d.lspeed) {
       settings.listenSpeed = +d.lspeed; saveSettings(); audio.playbackRate = speed(); audio.defaultPlaybackRate = speed();
       $('plSpeed').textContent = `${speed()}×`; document.querySelectorAll('[data-lspeed]').forEach(b => b.setAttribute('aria-pressed', b === t)); setTimeout(closeSheet, 160);
@@ -482,7 +491,11 @@ const Listen = (() => {
     }
   });
   // keep page content, toasts and pills clear of the player, whatever its height
-  function setBar() { document.documentElement.style.setProperty('--bar', ($('player').hidden ? 0 : $('player').offsetHeight) + 'px'); }
+  function setBar() {
+    const h = $('player').hidden ? 0 : $('player').offsetHeight, top = document.body.classList.contains('reading');
+    document.documentElement.style.setProperty('--bar', (top ? 0 : h) + 'px');
+    document.documentElement.style.setProperty('--topbar', (top ? h : 0) + 'px');
+  }
   new ResizeObserver(setBar).observe($('player'));
 
   // Shelf rows: a short note when an item has audio.
@@ -496,5 +509,5 @@ const Listen = (() => {
 
   setPlayIcon(false);
 
-  return { show, leave, make, rowNote, playingItem, voiceSheet, spot, vname: () => vname(voice()) };
+  return { show, start, leave, make, rowNote, playingItem, voiceSheet, vname: () => vname(voice()) };
 })();
