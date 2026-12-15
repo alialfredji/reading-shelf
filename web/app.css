@@ -190,9 +190,7 @@ body.pl-on .toast{bottom:calc(var(--tabs) + var(--bar) + 12px)}
 body.pl-on.reading .toast{bottom:calc(var(--bar) + 12px)}
 kbd{font:500 11px var(--mono);padding:1px 5px;border-radius:4px;box-shadow:inset 0 0 0 1px currentColor;opacity:.7}
 
-/* listen: read/listen switch, rows, cards */
-.reader .top .modeseg{flex:none;padding:2px;margin-left:2px}
-.reader .top .modeseg button{height:40px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
+/* listen: the Listen button, rows, cards */
 .meta .lnote{display:inline-flex;align-items:center;gap:4px}
 .lcard{padding:16px;border-radius:12px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);color:var(--body);font-size:15.5px;margin-bottom:24px}
 .lcard p{margin-top:6px}.lcard .hint{margin-top:8px}
@@ -203,12 +201,6 @@ kbd{font:500 11px var(--mono);padding:1px 5px;border-radius:4px;box-shadow:inset
 .tag.live{background:var(--gold);color:var(--gold-ink);box-shadow:none}
 .tag.ok{color:var(--fg)}
 .tag.bad{color:var(--danger);box-shadow:inset 0 0 0 1px currentColor}
-.ltext ul{padding-left:0;list-style:none}
-.ltext li{padding-left:18px;position:relative}
-.ltext li::before{content:"";position:absolute;left:2px;top:.72em;width:6px;height:6px;background:currentColor;opacity:.5}
-.s{border-radius:4px;cursor:pointer;transition:background-color .15s var(--ease);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:1px 0}
-.s.wait{color:var(--faint)}
-.s.now{background:var(--gold-soft);color:var(--fg);box-shadow:0 0 0 2px var(--gold-soft)}
 
 /* listen: player bar. Full in the reader's Listen mode, mini everywhere else, above the tabs on a phone. */
 .player{position:fixed;left:0;right:0;bottom:var(--tabs);z-index:16;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
@@ -258,7 +250,7 @@ body.reading .player{bottom:0;padding-bottom:env(safe-area-inset-bottom)}
 .vrow .pick svg{color:var(--fg);margin-left:auto;margin-right:4px}
 .sh-body .hint svg{vertical-align:-2px}
 
-@media (hover:hover){.s:not(.wait):hover{background:var(--hover)}.rowin:hover,.coll:hover{background:var(--hover)}.chip:hover{color:var(--fg)}.iconbtn:hover,.mi:hover,.textbtn:hover{background:var(--hover);color:var(--fg)}}
+@media (hover:hover){.rowin:hover,.coll:hover{background:var(--hover)}.chip:hover{color:var(--fg)}.iconbtn:hover,.mi:hover,.textbtn:hover{background:var(--hover);color:var(--fg)}}
 @media (min-width:761px){
   body{display:grid;grid-template-columns:248px 1fr}
   .side{display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;padding:18px 14px;box-shadow:1px 0 0 var(--line)}
@@ -288,3 +280,30 @@ body.reading .player{bottom:0;padding-bottom:env(safe-area-inset-bottom)}
 }
 @media (max-width:480px){.reader .top .tt{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* One view: Listen button in the reader header, player at the top under it, spoken sentence lit over the text. */
+.lbtn{margin-left:auto;flex:none;height:36px;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line2);display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--fg);position:relative}
+.lbtn.has::after{content:"";position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.reader .tt+.lbtn{margin-left:0}
+body.reading .player{top:calc(56px + env(safe-area-inset-top));bottom:auto;padding-bottom:0;box-shadow:0 1px 0 var(--line)}
+body.reading .pl-minibar{top:auto;bottom:0}
+body.reading .art{padding-top:calc(12px + var(--topbar,0px))}
+body.reading .pill{top:calc(56px + env(safe-area-inset-top) + var(--topbar,0px) + 10px);bottom:auto}
+body.pl-on.reading .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
+.pl-full{padding:6px 0 4px}
+.pl-row{display:flex;align-items:center;gap:4px;min-height:48px}
+.pl-row .iconbtn{position:relative;color:var(--fg)}
+.pl-row .iconbtn small{position:absolute;font:600 8px/1 var(--mono);top:19px;left:0;right:0;text-align:center;pointer-events:none}
+.pl-gap{flex:1}
+.pl-scrub{display:flex;align-items:center;gap:8px}
+.pl-scrub>span{font-size:11px;color:var(--muted);min-width:34px;white-space:nowrap}
+.pl-scrub>span:last-child{text-align:right}
+.pl-scrub .scrub{flex:1}
+.pl-full .scrub{height:22px}
+.pl-full .ready{top:9px}
+.pl-full .lstatus{margin:0 0 6px;font-size:13px}
+.pl-full .tmsg{margin-bottom:4px}
+body.pl-full .reader .prose{cursor:pointer}
+::highlight(lnow){background-color:var(--gold-soft);color:var(--fg)}
+::highlight(lwait){color:var(--faint)}
+@media (max-width:440px){.pl-row .pl-chips{gap:6px}.pl-chips .chip{min-width:40px;padding:0 10px}}

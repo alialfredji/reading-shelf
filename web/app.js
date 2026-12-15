@@ -123,22 +123,8 @@ setInterval(()=>{if(document.visibilityState==='visible'&&!sheet.classList.conta
 
 /* ---------- reader ---------- */
 const reader=$('reader');let readerItem=null,readerFull=null,progT,pollT;
-/* Read or Listen: one switch at the top of the reader, remembered for the next item. */
-function paintMode(){document.querySelectorAll('#rMode [data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===settings.mode))}
-function renderReaderBody(o){const full=readerFull;if(!full||S.readId!==full.id)return;paintMode();
-  if(settings.mode==='listen')Listen.show(full,$('rText'),o);else{Listen.leave();$('rText').innerHTML=bodyHTML(full)}}
-/* Switching keeps your place: Listen starts at the paragraph you were reading, Read opens at the line being spoken. */
-const normText=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
-const BLOCKS='p,li,h1,h2,h3,h4,h5,h6,blockquote,td';
-function readSpot(){const els=[...($('rText')?.querySelectorAll(`.prose:not(.ltext) :is(${BLOCKS})`)||[])];if(!els.length||reader.scrollTop<60)return null;
-  const el=els.find(e=>e.getBoundingClientRect().bottom>90)||els[els.length-1];return{text:el.textContent,frac:els.indexOf(el)/els.length}}
-function goReadSpot(sp){if(!sp)return false;const key=normText(sp.text).slice(0,60);if(!key)return false;
-  const els=[...$('rText').querySelectorAll(`.prose:not(.ltext) :is(${BLOCKS})`)];
-  const el=els.find(e=>{const n=normText(e.textContent);return n&&(n.includes(key)||(n.length>=20&&key.includes(n.slice(0,60))))})||els[Math.floor(sp.frac*els.length)];
-  if(!el)return false;reader.scrollTop+=el.getBoundingClientRect().top-90;return true}
-function setMode(m,o={}){if(settings.mode===m&&!o.spot)return;const spot=o.spot||(m==='listen'?readSpot():Listen.spot());
-  settings.mode=m;saveSettings();const top=reader.scrollTop;renderReaderBody({spot,play:!!o.play});
-  if(m==='read')requestAnimationFrame(()=>{if(!goReadSpot(spot)){const it=readerFull&&byId(readerFull.id),max=reader.scrollHeight-reader.clientHeight;if(it&&it.progress>.02&&max>0)reader.scrollTop=it.progress*max;else reader.scrollTop=Math.min(top,140)}onReaderScroll()})}
+/* One view for reading and listening: the text is always the normal page. Listen adds a player at the top and lights the spoken sentence. */
+function renderReaderBody(){const full=readerFull;if(!full||S.readId!==full.id)return;$('rText').innerHTML=bodyHTML(full);Listen.show(full,$('rText'))}
 function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurify.sanitize(marked.parse(md||''));
   d.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}else if(!/^#(read|note)\//.test(h))a.removeAttribute('href')});
   return d.innerHTML}
@@ -154,17 +140,18 @@ function bodyHTML(it){const st=it.body_status;
 async function openReader(id){
   const it=byId(id);if(!it)return closeReader();
   S.readId=id;readerItem=it;document.body.classList.add('reading');clearTimeout(pollT);
-  $('rTitle').textContent=it.title;$('rMore').hidden=false;$('rMode').hidden=false;readerFull=null;paintMode();
+  $('rTitle').textContent=it.title;$('rMore').hidden=false;$('rListen').hidden=false;readerFull=null;
   $('rBody').innerHTML=`<div class="head" id="rHead"></div><div id="rText"><p class="empty">Loading…</p></div><div class="endbox" id="rEnd"><p>Done with this one?</p><button class="btn primary" data-act="finish" data-id="${esc(id)}">${icon('check','i sm')}Mark as read</button></div>`;
   renderReaderHead();reader.classList.add('open');reader.scrollTop=0;onReaderScroll();
   try{const full=(await api('GET','/api/items/'+encodeURIComponent(id))).item;if(S.readId!==id)return;Object.assign(it,full,{body_md:undefined});
     readerFull=full;renderReaderBody();renderReaderHead();
     if(full.body_status==='pending')pollT=setTimeout(()=>S.readId===id&&openReader(id),6000);
-    if(settings.mode!=='listen')requestAnimationFrame(()=>{const max=reader.scrollHeight-reader.clientHeight;
+    if(S.listenNext){S.listenNext=false;Listen.start()}
+    else if(Listen.playingItem()!==id)requestAnimationFrame(()=>{const max=reader.scrollHeight-reader.clientHeight;
       if(it.progress>.02&&it.progress<.98&&max>0){reader.scrollTop=it.progress*max;toast(`Back where you stopped, ${pct(it)}%`)}onReaderScroll()});
     api('PATCH','/api/items/'+encodeURIComponent(id),{opened_at:new Date().toISOString()}).then(r=>Object.assign(it,r.item)).catch(()=>{})}
   catch(e){$('rText').innerHTML=`<div class="notice">Could not load the text. ${esc(e.message)}</div>`}}
-async function openNote(slug){S.readId=null;readerItem=null;readerFull=null;Listen.leave();document.body.classList.add('reading');$('rMore').hidden=true;$('rMode').hidden=true;
+async function openNote(slug){S.readId=null;readerItem=null;readerFull=null;Listen.leave();document.body.classList.add('reading');$('rMore').hidden=true;$('rListen').hidden=true;
   $('rBody').innerHTML='<p class="empty">Loading…</p>';reader.classList.add('open');reader.scrollTop=0;
   try{const d=(await api('GET','/api/docs/'+encodeURIComponent(slug))).doc;$('rTitle').textContent=d.title;
     $('rBody').innerHTML=`<div class="head"><div class="label">Linked note</div><h1>${esc(d.title)}</h1></div><div class="prose">${mdToHtml(d.body_md)}</div>`}
@@ -192,7 +179,7 @@ function closeSheet(){if(!sheet.classList.contains('open'))return;sheet.classLis
 const pop=$('pop');
 function menuItems(it){const a=[],id=esc(it.id);
   if(S.readId!==it.id)a.push(`<button class="mi" data-read="${id}" data-as="read">${icon('read','i sm')}Read</button>`);
-  if(S.readId!==it.id&&(it.has_body||it.listen))a.push(`<button class="mi" data-read="${id}" data-as="listen">${icon('headphones','i sm')}Listen${it.listen&&it.listen.status==='done'?'':' (makes audio)'}</button>`);
+  if(S.readId!==it.id&&(it.has_body||it.listen))a.push(`<button class="mi" data-read="${id}" data-as="listen">${icon('headphones','i sm')}Listen</button>`);
   if(it.url)a.push(`<a class="mi" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext','i sm')}Open original</a>`);
   a.push('<div class="msep"></div>');
   if(it.status!=='reading')a.push(`<button class="mi" data-status="reading" data-id="${id}">${icon('play','i sm')}Start reading</button>`);
@@ -314,11 +301,10 @@ $('q').addEventListener('keydown',e=>{if(e.key==='Escape')closeSearch()});
 document.addEventListener('click',e=>{
   if(Date.now()-swallow<350&&e.target.closest('.rowin')){e.preventDefault();return}
   if(pop.classList.contains('open')&&!e.target.closest('#pop')&&!e.target.closest('[data-menu]')&&e.target.closest('#rMore')==null)closePop();
-  const t=e.target.closest('[data-mode],[data-act],[data-read],[data-menu],[data-tab],[data-status],[data-seg],[data-edit],[data-setkind],[data-untag],[data-addtag],[data-settag],[data-clear],[data-fkind],[data-ftag],[data-sort],[data-pick],[data-set],a.mi');if(!t)return;
+  const t=e.target.closest('[data-act],[data-read],[data-menu],[data-tab],[data-status],[data-seg],[data-edit],[data-setkind],[data-untag],[data-addtag],[data-settag],[data-clear],[data-fkind],[data-ftag],[data-sort],[data-pick],[data-set],a.mi');if(!t)return;
   const d=t.dataset;
   if(t.matches('a.mi')){closePop();closeSheet();return}
-  if(d.mode)setMode(d.mode);
-  else if(d.read){closeSheet();closePop();if(S.searching){S.searching=false}if(d.as&&d.as!==settings.mode){settings.mode=d.as;saveSettings()}location.hash='read/'+encodeURIComponent(d.read)}
+  if(d.read){closeSheet();closePop();if(S.searching){S.searching=false}S.listenNext=d.as==='listen';location.hash='read/'+encodeURIComponent(d.read)}
   else if(d.menu)openMenu(d.menu,t);
   else if(d.tab){S.searching=false;S.tab=d.tab;location.hash=d.tab;render()}
   else if(d.status){closePop();if(sheetKind==='menu')closeSheet();patch(d.id,{status:d.status},MSG[d.status])}
