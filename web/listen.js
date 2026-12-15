@@ -107,7 +107,7 @@ const Listen = (() => {
     }
     const out = []; let cur = 0;
     for (const sg of segs) {
-      const key = nz(sg.text); let a = key ? norm.indexOf(key, cur) : -1;
+      const key = nz(blocks[sg.para]?.text.slice(sg.from, sg.from + sg.len)); let a = key ? norm.indexOf(key, cur) : -1;
       if (a < 0 && key.length > 24) { a = norm.indexOf(key.slice(0, 24), cur); if (a - cur > 4000) a = -1; }
       if (a < 0) { out.push(null); continue; }
       const b = Math.min(norm.length, a + key.length) - 1;
