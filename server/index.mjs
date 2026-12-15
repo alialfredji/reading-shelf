@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import * as db from './db.mjs';
 import { checkAccess, checkBearer } from './auth.mjs';
@@ -29,6 +30,19 @@ const STATIC = {
 };
 const ROOT = new URL('../', import.meta.url);
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src * data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+// Cloudflare turns no-cache on .js and .css into a 4-hour browser cache, so the
+// page names each file with a hash of its contents: a deploy means new URLs.
+let pageHtml = null;
+async function page() {
+  if (pageHtml && env.NODE_ENV === 'production') return pageHtml;
+  let html = await readFile(new URL(STATIC['/'][0], ROOT), 'utf8');
+  for (const f of ['/app.js', '/listen.js', '/app.css']) {
+    const v = createHash('sha256').update(await readFile(new URL(STATIC[f][0], ROOT))).digest('hex').slice(0, 10);
+    html = html.replace(`"${f}"`, `"${f}?v=${v}"`);
+  }
+  return (pageHtml = html);
+}
 
 function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
@@ -126,6 +140,7 @@ const server = createServer(async (req, res) => {
     const au = path.match(/^\/audio\/([a-f0-9]{16})\.mp3$/);
     if (au && req.method === 'GET') return await listen.sendAudio(req, res, au[1], new URL(req.url, 'http://x').searchParams.get('v'));
     const st = STATIC[path];
+    if (path === '/' && req.method === 'GET') return send(res, 200, await page(), st[1], { 'content-security-policy': CSP, 'cache-control': 'no-cache' });
     if (st && req.method === 'GET') return send(res, 200, await readFile(new URL(st[0], ROOT)), st[1], { 'content-security-policy': CSP, 'cache-control': path.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache' });
     return send(res, 404, { error: 'Not found' });
   } catch (e) {
