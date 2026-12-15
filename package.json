@@ -10,7 +10,7 @@
     "dev": "AUTH_DEV=1 node --watch server/index.mjs",
     "migrate": "node server/migrate.mjs",
     "import": "node scripts/import.mjs",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",

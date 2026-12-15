@@ -5,6 +5,7 @@ import * as db from './db.mjs';
 import { checkAccess, checkBearer } from './auth.mjs';
 import { fetchReadable, assertPublicUrl, guessKind } from './fetcher.mjs';
 import { mcpHandler } from './mcp.mjs';
+import * as listen from './listen.mjs';
 
 const env = process.env;
 const PORT = Number(env.PORT || 3000);
@@ -17,6 +18,7 @@ const nodeMcp = toNodeHandler(mcpHandler);
 const STATIC = {
   '/': ['web/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['web/app.js', 'text/javascript; charset=utf-8'],
+  '/listen.js': ['web/listen.js', 'text/javascript; charset=utf-8'],
   '/app.css': ['web/app.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['web/manifest.webmanifest', 'application/manifest+json'],
   '/icon.svg': ['web/icon.svg', 'image/svg+xml'],
@@ -65,7 +67,8 @@ setInterval(saveCopies, 60_000).unref();
 
 async function api(req, res, path) {
   const m = path.match(/^\/api\/items\/([^/]+)(\/restore|\/refetch)?$/);
-  if (path === '/api/items' && req.method === 'GET') return send(res, 200, { items: await db.listItems({ includeRemoved: false }) });
+  if (path === '/api/items' && req.method === 'GET') return send(res, 200, { items: (await db.listItems({ includeRemoved: false })).map(i => ({ ...i, listen: listen.summary(i.id) })) });
+  if (path.startsWith('/api/listen/') && await listen.handle(req, res, path, { send, readJson })) return;
   if (path === '/api/items' && req.method === 'POST') {
     const b = await readJson(req);
     const url = String(b.url || '').trim();
@@ -120,6 +123,8 @@ const server = createServer(async (req, res) => {
     const who = await checkAccess(req);
     if (!who) return send(res, 403, { error: 'Sign in through Cloudflare Access' });
     if (path.startsWith('/api/')) return await api(req, res, path);
+    const au = path.match(/^\/audio\/([a-f0-9]{16})\.mp3$/);
+    if (au && req.method === 'GET') return await listen.sendAudio(req, res, au[1], new URL(req.url, 'http://x').searchParams.get('v'));
     const st = STATIC[path];
     if (st && req.method === 'GET') return send(res, 200, await readFile(new URL(st[0], ROOT)), st[1], { 'content-security-policy': CSP, 'cache-control': path.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache' });
     return send(res, 404, { error: 'Not found' });
@@ -130,4 +135,5 @@ const server = createServer(async (req, res) => {
 });
 
 await db.migrate();
+if (env.LISTEN !== '0') await listen.init(db);
 server.listen(PORT, env.LISTEN_HOST || '0.0.0.0', () => { console.log(`reading-shelf on :${PORT}`); setTimeout(saveCopies, 3000); });
