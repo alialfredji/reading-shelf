@@ -126,10 +126,14 @@ body.reading .tabs{display:none}
 /* reader */
 .reader{position:fixed;inset:0;z-index:15;background:var(--surface);overflow-y:auto;overscroll-behavior:contain;display:none}
 .reader.open{display:block}
-.reader .top{margin:0;padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
+/* The reader's bar: back, title or player, text, more. While listening the player takes the title's place and the
+   time line replaces the reading line, so reading and listening share one bar and one progress line. */
+.rbar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:box-shadow .15s var(--ease)}
+.rbar.scrolled,body.pl-full .rbar{box-shadow:0 1px 0 var(--line)}
+.reader .top{position:static;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none!important;margin:0;padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
 .reader .tt{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .15s var(--ease)}
-.reader .top.scrolled .tt{opacity:1}
-.prog{position:sticky;top:calc(56px + env(safe-area-inset-top));height:2px;z-index:5;margin-top:-2px}
+.rbar.scrolled .tt{opacity:1}
+.prog{height:2px}
 .prog i{display:block;height:100%;background:var(--gold);width:0}
 .art{max-width:calc(var(--read-w) + 48px);margin:0 auto;padding:12px max(24px,env(safe-area-inset-left)) calc(64px + var(--bar) + env(safe-area-inset-bottom))}
 .art .head{padding:4px 0 24px;margin-bottom:28px;box-shadow:0 1px 0 var(--line)}
@@ -217,7 +221,6 @@ body.reading .player{bottom:0;padding-bottom:env(safe-area-inset-bottom)}
 .pl-play svg.i{width:24px;height:24px}
 .pl-play.sm{width:44px;height:44px}.pl-play.sm svg.i{width:18px;height:18px}
 .pl-play:active{transform:scale(.95)}
-.pl-full{padding:4px 0 8px}
 .scrub{position:relative;height:28px}
 .ready{position:absolute;left:0;top:12px;height:4px;border-radius:2px;background:var(--line2);pointer-events:none;width:0}
 #seek{-webkit-appearance:none;appearance:none;position:absolute;inset:0;width:100%;background:transparent;margin:0;z-index:1}
@@ -282,28 +285,60 @@ body.reading .player{bottom:0;padding-bottom:env(safe-area-inset-bottom)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* One view: Listen button in the reader header, player at the top under it, spoken sentence lit over the text. */
-.lbtn{margin-left:auto;flex:none;height:36px;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line2);display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--fg);position:relative}
+.lbtn{margin-left:auto;flex:none;height:40px;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line2);display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--fg);position:relative}
 .lbtn.has::after{content:"";position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
 .reader .tt+.lbtn{margin-left:0}
-body.reading .player{top:calc(56px + env(safe-area-inset-top));bottom:auto;padding-bottom:0;box-shadow:0 1px 0 var(--line)}
 body.reading .pl-minibar{top:auto;bottom:0}
 body.reading .art{padding-top:calc(12px + var(--topbar,0px))}
-body.reading .pill{top:calc(56px + env(safe-area-inset-top) + var(--topbar,0px) + 10px);bottom:auto}
 body.pl-on.reading .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
-.pl-full{padding:6px 0 4px}
-.pl-row{display:flex;align-items:center;gap:4px;min-height:48px}
-.pl-row .iconbtn{position:relative;color:var(--fg)}
-.pl-row .iconbtn small{position:absolute;font:600 8px/1 var(--mono);top:19px;left:0;right:0;text-align:center;pointer-events:none}
 .pl-gap{flex:1}
 .pl-scrub{display:flex;align-items:center;gap:8px}
 .pl-scrub>span{font-size:11px;color:var(--muted);min-width:34px;white-space:nowrap}
 .pl-scrub>span:last-child{text-align:right}
 .pl-scrub .scrub{flex:1}
-.pl-full .scrub{height:22px}
-.pl-full .ready{top:9px}
-.pl-full .lstatus{margin:0 0 6px;font-size:13px}
-.pl-full .tmsg{margin-bottom:4px}
 body.pl-full .reader .prose{cursor:pointer}
 ::highlight(lnow){background-color:var(--gold-soft);color:var(--fg)}
 ::highlight(lwait){color:var(--faint)}
-@media (max-width:440px){.pl-row .pl-chips{gap:6px}.pl-chips .chip{min-width:40px;padding:0 10px}}
+
+
+/* mini bar while reading another item: under the reader's bar, never at the bottom */
+body.reading .player{top:calc(58px + env(safe-area-inset-top));bottom:auto;padding-bottom:0;box-shadow:0 1px 0 var(--line)}
+/* the player inside the reader bar */
+.rplayer{flex:1;min-width:0;display:flex;align-items:center;gap:2px}
+.rplayer .skip{position:relative;color:var(--fg)}
+.rplayer .skip small{position:absolute;font:600 8px/1 var(--mono);top:19px;left:0;right:0;text-align:center;pointer-events:none}
+.vchip{height:36px;padding:0 12px;gap:8px;font-weight:600;color:var(--fg);max-width:150px}
+.vchip #plVoiceName{overflow:hidden;text-overflow:ellipsis}
+.vchip .mono{color:var(--muted)}
+body.pl-full .reader .tt{display:none}
+.rscrub{display:none;padding:0 max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left))}
+body.pl-full .rscrub{display:block}
+body.pl-full .prog{display:none}
+.rscrub>*{max-width:720px;margin-left:auto;margin-right:auto}
+.rscrub .scrub{height:22px}
+.rscrub .ready{top:9px}
+.rscrub .lstatus{margin:2px auto 4px;font-size:13px}
+.rscrub .lstatus .acts{flex-basis:auto;margin:0 0 0 auto}
+.rscrub .tmsg{margin-bottom:4px}
+@media (max-width:600px){body.pl-full .rtype{display:none}}
+@media (max-width:380px){.rplayer .skip{width:40px}.vchip{padding:0 10px;gap:6px}}
+/* back to the voice: at the bottom, where the thumb is, never over the line you read */
+.pill{bottom:calc(16px + var(--bar) + env(safe-area-inset-bottom))}
+.pill svg{margin-left:-2px}
+/* voice rows: a radio-style pick */
+.vrow .pick .radio{margin-left:auto;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line2);display:grid;place-items:center;flex:none}
+.vrow.on .pick .radio{background:var(--primary);color:var(--primary-ink);box-shadow:none}
+.vrow.on .pick .radio svg{color:var(--primary-ink);margin:0;width:14px;height:14px}
+.vrow .vdef{font:12px var(--mono);color:var(--faint)}
+.sh-body .lead{font-size:15.5px;line-height:1.5;color:var(--body)}
+.meta-line{display:flex;flex-wrap:wrap;gap:2px 10px}
+.cnt{color:var(--faint);margin-left:4px}
+.seg .cnt{font:12px var(--mono)}
+.meta{gap:2px 10px}
+/* desktop: the bar lines up with the text column */
+@media (min-width:761px){
+  .reader .top{max-width:calc(var(--read-w) + 160px);margin:0 auto}
+  .rscrub>*{max-width:calc(var(--read-w) + 48px)}
+  .rplayer .pl-gap{flex:0 0 12px}
+  .rplayer{flex:1}
+}

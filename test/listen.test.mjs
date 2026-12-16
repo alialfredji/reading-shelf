@@ -106,3 +106,28 @@ test('a sample per known voice', async () => {
   assert.ok(!fs.existsSync(f + '.part'));
   assert.equal(await L.sampleFile('zz_other'), null);
 });
+
+test('long items are read to the end', () => {
+  const long = 'Word '.repeat(40_000);   // 200,000 characters, past the old 120,000 cut
+  assert.equal(L.itemText({ body_md: long }).length, long.length);
+});
+
+test('the rest of a text continues the audio already made', async () => {
+  const part = Array.from({ length: 8 }, (_, i) => `Part one sentence ${i}.`).join(' ');
+  const rest = Array.from({ length: 4 }, (_, i) => `Part two sentence ${i}.`).join(' ');
+  const a = L.createJob({ title: 'Book', text: part, voice: 'af_heart', shelf_id: 'item-c' });
+  await until(() => a.status === 'done');
+  const before = calls;
+  const b = L.createJob({ title: 'Book', text: `${part}\n\n${rest}`, voice: 'af_heart', shelf_id: 'item-c' });
+  await until(() => b.status === 'done');
+  assert.equal(b.extends, a.id);
+  assert.ok(calls - before <= 6, `only the new part is spoken (${calls - before} calls)`);
+  for (let i = 1; i < b.segments.length; i++) assert.ok(b.segments[i].start >= b.segments[i - 1].end - 0.001);
+  for (let i = 0; i < 6; i++) assert.equal(b.segments[i].start, a.segments[i].start, 'reused sentences keep their times');
+  // the file is as long as the timings say
+  const { execFileSync } = await import('node:child_process');
+  const dur = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, 'jobs', `${b.id}.mp3`)]).toString();
+  assert.ok(Math.abs(dur - b.audioSec) < 0.2, `duration ${dur} vs ${b.audioSec}`);
+  await until(() => !L.getJob(a.id));
+  assert.equal(L.forItem('item-c').id, b.id, 'one copy per voice');
+});

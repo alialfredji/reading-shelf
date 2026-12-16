@@ -35,8 +35,10 @@ const order = () => [...jobs.values()].filter(j => ACTIVE.has(j.status)).sort((a
 const touch = j => { j.touched = Date.now(); };
 export const growing = j => ACTIVE.has(j.status);
 
-// The text that is spoken for an item. Same cut as listen-lab used, so audio made there is found again.
-export const itemText = it => String(it.body_md || '').slice(0, 120_000);
+// The text that is spoken for an item: all of it. (It used to stop at 120,000 characters, so long books lost their end.)
+// A cap only guards against a runaway paste: a million characters is about 16 hours of listening.
+export const MAX_CHARS = 1_000_000;
+export const itemText = it => String(it.body_md || '').slice(0, MAX_CHARS);
 export const jobId = (voice, text) => crypto.createHash('sha256').update(`v4|${voice}|${text}`).digest('hex').slice(0, 16);
 
 export async function init(database) {
@@ -64,7 +66,7 @@ export function pub(j) {
   const wait = pos <= 0 ? 0 : line.slice(0, pos).reduce((n, o) => n + (o.segments.length - o.done), 0) * secPerSeg;
   return { id: j.id, item_id: j.shelf_id, title: j.title, voice: j.voice, status: j.status, error: j.error, ahead: !j.prio,
     done_segments: j.done, total_segments: j.segments.length, ready_seconds: j.audioSec, audio_seconds: j.audioSec, render_seconds: j.renderSec,
-    queue_position: pos >= 0 ? pos + 1 : null, wait_seconds: Math.round(wait), created: j.created,
+    queue_position: pos >= 0 ? pos + 1 : null, wait_seconds: Math.round(wait), created: j.created, continues: j.extends || null,
     audio: j.audioSec > 0 && j.status !== 'queued' ? `/audio/${j.id}.mp3` : null };
 }
 export const getJob = id => jobs.get(id) || null;
@@ -115,7 +117,7 @@ export function openJob(j) { if (growing(j)) { j.prio = 1; touch(j); kick(); } }
 export async function stopJob(j, status = 'stopped') {
   const run = j.run; j.run = null;
   if (ACTIVE.has(j.status)) j.status = status;
-  if (run) { run.ac.abort(); run.ff.stdin.end(); await run.closed; }
+  if (run) { run.ac.abort(); run.decoder?.kill(); run.ff.stdin.end(); await run.closed; }
   await save(j);
 }
 export async function removeJob(j) {
@@ -144,6 +146,7 @@ const silence = sec => Buffer.alloc(Math.round(RATE * sec) * 2);
 // and timings stay exact because one encoder writes the whole file.
 function startRun(j) {
   resetJob(j);
+  const donor = donorFor(j);
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0',
     '-c:a', 'libmp3lame', '-b:a', '64k', '-write_xing', '0', '-flush_packets', '1', file(j.id, 'mp3')], { stdio: ['pipe', 'ignore', 'pipe'] });
   const run = { ff, ac: new AbortController(), ahead: new Map(), bytes: 0, i: 0, t0: Date.now(), err: '' };
@@ -151,11 +154,61 @@ function startRun(j) {
   ff.stdin.on('error', () => {});
   run.closed = new Promise(ok => ff.on('close', ok));
   j.run = run;
+  if (donor) run.ready = reuse(j, run, donor);
+}
+
+// Audio already made for the start of this text, in the same voice: an older copy that stopped early
+// (long items used to be cut at 120,000 characters) or text that grew. The new copy starts with that audio,
+// so only the rest is spoken. Uses every sentence that matches except the last one, whose pause may differ.
+function donorFor(j) {
+  if (j.noReuse) return null;
+  let best = null, bestN = 0;
+  for (const o of jobs.values()) {
+    if (o === j || o.voice !== j.voice || !o.shelf_id || o.shelf_id !== j.shelf_id || growing(o) || !o.audioSec) continue;
+    if (!fs.existsSync(file(o.id, 'mp3'))) continue;
+    let k = 0;
+    while (k < o.segments.length && k < j.segments.length && o.segments[k].end != null && o.segments[k].speak === j.segments[k].speak) k++;
+    const n = k - 1;
+    if (n > bestN) { best = o; bestN = n; }
+  }
+  return best && bestN >= 2 ? { job: best, n: bestN } : null;
+}
+// MP3 has a short lead-in (encoder delay) the decoder plays back as silence; skip it so the timings stay exact.
+const LEAD_IN = 1105;
+async function reuse(j, run, { job: o, n }) {
+  const upTo = o.segments[n - 1].end;
+  const dec = spawn('ffmpeg', ['-loglevel', 'error', '-i', file(o.id, 'mp3'), '-af', `atrim=start_sample=${LEAD_IN}`, '-t', String(upTo),
+    '-f', 's16le', '-ar', String(RATE), '-ac', '1', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const closed = new Promise(ok => dec.on('close', ok));
+  run.decoder = dec;
+  let bytes = 0;
+  for await (const chunk of dec.stdout) {
+    if (j.run !== run) { dec.kill(); return false; }
+    bytes += chunk.length;
+    if (!run.ff.stdin.write(chunk)) await new Promise(r => run.ff.stdin.once('drain', r));
+  }
+  const code = await closed;
+  if (code !== 0 || j.run !== run) return false;
+  // Pad or trim to exactly where sentence n ends, so every later timing lines up.
+  const want = Math.round(upTo * RATE) * 2;
+  if (bytes < want) { run.ff.stdin.write(Buffer.alloc(want - bytes)); bytes = want; }
+  for (let i = 0; i < n; i++) { j.segments[i].start = o.segments[i].start; j.segments[i].end = o.segments[i].end; }
+  run.bytes = bytes; run.i = n; j.done = n; j.audioSec = bytes / 2 / RATE; j.extends = o.id;
+  console.log(`listen continues ${j.id} from ${o.id}: ${n} of ${j.segments.length} sentences reused`);
+  return true;
 }
 function want(j, run, i) {
   if (i < j.segments.length && !run.ahead.has(i)) { const p = tts(j.segments[i].speak, j.voice, run.ac.signal); p.catch(() => {}); run.ahead.set(i, p); }
 }
 async function step(j) {
+  if (j.run.ready) {
+    const run = j.run, ok = await run.ready.catch(() => false); run.ready = null;
+    if (j.run !== run) return;
+    if (!ok) {   // the old audio could not be read: make it all from the start instead
+      console.error('listen reuse failed', j.id);
+      j.run = null; run.ff.stdin.end(); await run.closed; j.noReuse = true; startRun(j); return;
+    }
+  }
   const run = j.run, i = run.i, s = j.segments[i];
   want(j, run, i); want(j, run, i + 1);
   const t = Date.now();
@@ -185,6 +238,9 @@ async function step(j) {
     if (code !== 0) { j.status = 'failed'; j.error = `Could not write the audio file (ffmpeg ${code}). Try again.`; }
     else { j.status = 'done'; console.log(`listen done ${j.id} "${j.title}" ${j.audioSec.toFixed(1)}s audio in ${j.renderSec.toFixed(1)}s`); }
     await save(j);
+    // The shorter copy it continued is now only in the way: one copy per voice.
+    const old = j.status === 'done' && j.extends && jobs.get(j.extends);
+    if (old && !growing(old)) await removeJob(old);
   }
 }
 
@@ -261,6 +317,13 @@ export async function sweep() {
   finally { sweeping = false; }
 }
 
+// True when the item's saved text is longer than (or different from) what this audio reads.
+export async function hasMore(j) {
+  if (!j.shelf_id || !db) return false;
+  const it = await db.getItem(j.shelf_id).catch(() => null);
+  return !!(it && it.body_md && jobId(j.voice, itemText(it)) !== j.id);
+}
+
 // ---------- http ----------
 const pinned = new Map();   // "<job>:<v>" -> bytes, see audio()
 // A file still being made keeps growing. Each ?v= link always reports the size it had on its first request,
@@ -300,8 +363,8 @@ export async function handle(req, res, p, { send, readJson }) {
     fs.createReadStream(f).pipe(res); return true;
   }
   if ((m = p.match(/^\/api\/listen\/item\/([^/]+)$/)) && req.method === 'GET') {
-    const j = forItem(decodeURIComponent(m[1]));
-    return send(res, 200, { job: j ? pub(j) : null, voices: voicesFor(decodeURIComponent(m[1])), sec_per_segment: secPerSeg }), true;
+    const id = decodeURIComponent(m[1]), j = forItem(id);
+    return send(res, 200, { job: j ? pub(j) : null, more: j ? await hasMore(j) : false, voices: voicesFor(id), sec_per_segment: secPerSeg }), true;
   }
   if (p === '/api/listen/jobs' && req.method === 'GET') return send(res, 200, { jobs: listJobs().slice(0, 60) }), true;
   if (p === '/api/listen/jobs' && req.method === 'POST') {
@@ -320,7 +383,8 @@ export async function handle(req, res, p, { send, readJson }) {
   if ((m = p.match(/^\/api\/listen\/jobs\/([a-f0-9]{16})$/))) {
     const j = jobs.get(m[1]); if (!j) return send(res, 404, { error: 'Not found' }), true;
     if (req.method === 'DELETE') { await removeJob(j); return send(res, 200, { ok: true }), true; }
-    return send(res, 200, { job: pub(j), blocks: j.blocks, segments: j.segments.map(s => ({ para: s.para, from: s.from, len: s.text.length, start: s.start, end: s.end })) }), true;
+    const more = new URL(req.url, 'http://x').searchParams.has('more') ? await hasMore(j) : undefined;
+    return send(res, 200, { job: pub(j), more, blocks: j.blocks, segments: j.segments.map(s => ({ para: s.para, from: s.from, len: s.text.length, start: s.start, end: s.end })) }), true;
   }
   if ((m = p.match(/^\/api\/listen\/jobs\/([a-f0-9]{16})\/(stop|open)$/)) && req.method === 'POST') {
     const j = jobs.get(m[1]); if (!j) return send(res, 404, { error: 'Not found' }), true;
