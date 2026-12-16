@@ -66,6 +66,7 @@
     <header class="top" id="rTop">
       <button class="iconbtn" data-act="back" aria-label="Back to shelf"><svg class="i" data-i="back"></svg></button>
       <span class="tt" id="rTitle"></span>
+      <span class="rpos mono" id="rPos" aria-live="off"></span>
       <div class="rplayer" id="rPlayer" hidden>
         <button class="iconbtn skip" id="plB15" aria-label="Back 15 seconds"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><small>15</small></button>
         <button class="pl-play sm" id="plPlay" aria-label="Play"></button>
@@ -74,6 +75,7 @@
         <button class="chip small vchip" id="plVoice" aria-label="Voice and speed"><span id="plVoiceName">Heart</span><span class="mono" id="plSpeed">1×</span></button>
       </div>
       <button class="lbtn" id="rListen" aria-label="Listen"><svg class="i sm" data-i="headphones"></svg><span>Listen</span></button>
+      <button class="iconbtn rfindbtn" data-act="find" aria-label="Find in text"><svg class="i" data-i="search"></svg></button>
       <button class="iconbtn rtype" data-act="settings" data-reading="1" aria-label="Text settings"><svg class="i" data-i="type"></svg></button>
       <button class="iconbtn" id="rMore" aria-label="Actions"><svg class="i" data-i="more"></svg></button>
     </header>
@@ -81,6 +83,13 @@
       <div class="pl-scrub"><span class="mono" id="tNow">0:00</span><div class="scrub"><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Position"><div class="ready" id="readybar"></div></div><span class="mono" id="tTotal">0:00</span></div>
       <div class="tmsg mono" id="tMsg"></div>
       <div class="lstatus" id="lStatus" hidden></div>
+    </div>
+    <div class="rfind" id="rFind" role="search" hidden>
+      <label><svg class="i sm" data-i="search"></svg><input id="fq" type="search" placeholder="Find in text" enterkeyhint="search" aria-label="Find in text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <span class="fcount mono" id="fCount" aria-live="polite"></span>
+      <button class="iconbtn" data-act="find-prev" id="fPrev" aria-label="Previous match" disabled><svg class="i" data-i="up"></svg></button>
+      <button class="iconbtn" data-act="find-next" id="fNext" aria-label="Next match" disabled><svg class="i" data-i="down"></svg></button>
+      <button class="cancel" data-act="find-close">Done</button>
     </div>
     <div class="prog"><i id="rProg"></i></div>
   </div>

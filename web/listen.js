@@ -612,6 +612,6 @@ const Listen = (() => {
 
   setPlayIcon(false);
 
-  return { show, start, leave, make, rowNote, playingItem, playing, isOpenFor: id => !!(job && job.item_id === id), close,
+  return { show, start, leave, make, rowNote, playingItem, playing, unfollow: () => { follow = false; }, isOpenFor: id => !!(job && job.item_id === id), close,
     voiceSheet: () => voiceSheet('default'), vname: () => vname(defaultVoice()) };
 })();

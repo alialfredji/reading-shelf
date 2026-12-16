@@ -342,3 +342,25 @@ body.pl-full .prog{display:none}
   .rplayer .pl-gap{flex:0 0 12px}
   .rplayer{flex:1}
 }
+/* where you are in the text: percent, and minutes left where there is room */
+.prog{height:3px}
+.rpos{flex:none;color:var(--muted);padding:0 6px;white-space:nowrap}
+.rpos b{font-weight:500;color:var(--fg)}
+.rpos:empty,body.pl-full .rpos{display:none}
+@media (max-width:480px){.rpos .left{display:none}}
+/* find in text: a row under the reader's bar. Matches grey, the current one in ink, so gold stays for progress. */
+.rfind{display:flex;align-items:center;gap:2px;padding:0 max(6px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
+.rfind label{flex:1;min-width:0;position:relative}
+.rfind label svg{position:absolute;left:12px;top:14px;color:var(--faint)}
+.rfind input{width:100%;height:44px;border-radius:7px;border:0;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);padding:0 10px 0 36px;font-size:16px}
+.rfind input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--gold)}
+.rfind .fcount{flex:none;color:var(--muted);min-width:40px;padding:0 4px;text-align:center;white-space:nowrap}
+.rfind .fcount:empty{min-width:0;padding:0}
+.rfind .iconbtn{color:var(--fg)}
+.rfind .iconbtn[disabled]{opacity:.35;pointer-events:none}
+.rfind .cancel{flex:none;height:44px;padding:0 8px;color:var(--muted);font-weight:500}
+::highlight(find){background-color:var(--line2);color:var(--fg)}
+::highlight(findnow){background-color:var(--fg);color:var(--surface)}
+@media (max-width:600px){body.pl-full .rfindbtn{display:none}}
+body.reading .player{top:var(--rbarh,calc(58px + env(safe-area-inset-top)))}
+@media (min-width:761px){.rfind{max-width:calc(var(--read-w) + 160px);margin:0 auto;padding:0 16px 8px}}
