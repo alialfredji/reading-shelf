@@ -3,12 +3,12 @@
 Ali's reading list. One place to read, watch and listen later, on phone and desktop.
 Claude adds to it through a connector. It replaced the Obsidian reading folder on 2026-12-09.
 
-- App: https://read.zayl.dev (Cloudflare Access, Ali only)
-- Connector for Claude: https://reading-mcp.zayl.dev/mcp (Keycloak login, realm `vault`)
+- App: https://read.alfredji.com (Cloudflare Access, Ali only)
+- Connector for Claude: https://reading-mcp.alfredji.com/mcp (Keycloak login, realm `vault`)
 
 ```
 phone / laptop ─▶ Cloudflare Access ─▶ tunnel ─▶ Caddy ─▶ ps-reading-shelf:3000 ─▶ Postgres (reading_shelf)
-Claude app / Code ─▶ OAuth (later-auth.zayl.dev/realms/vault) ─▶ reading-mcp host ─▶ same container, /mcp
+Claude app / Code ─▶ OAuth (later-auth.alfredji.com/realms/vault) ─▶ reading-mcp host ─▶ same container, /mcp
 jobs on mac13 ─▶ Bearer JOB_TOKEN ─▶ /mcp
 ```
 
@@ -54,8 +54,8 @@ Backups: the platform's daily Postgres dump covers the `reading_shelf` database.
 
 ## Connect Claude
 
-- Claude app (web, desktop, phone): Settings › Connectors › Add custom connector › `https://reading-mcp.zayl.dev/mcp`, advanced: client id `claude-reading` and its secret. Sign in as `ali`.
-- Claude Code: `claude mcp add --transport http --scope user reading https://reading-mcp.zayl.dev/mcp --client-id claude-reading --client-secret --callback-port 33418`, then `/mcp` to sign in.
+- Claude app (web, desktop, phone): Settings › Connectors › Add custom connector › `https://reading-mcp.alfredji.com/mcp`, advanced: client id `claude-reading` and its secret. Sign in as `ali`.
+- Claude Code: `claude mcp add --transport http --scope user reading https://reading-mcp.alfredji.com/mcp --client-id claude-reading --client-secret --callback-port 33418`, then `/mcp` to sign in.
 - Jobs on mac13: header `Authorization: Bearer $JOB_TOKEN`.
 
 ## Rollback
