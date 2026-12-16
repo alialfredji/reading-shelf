@@ -10,10 +10,10 @@ services:
       - ../../secrets/apps/reading-shelf.app.env   # Access, Keycloak and job token settings
     environment:
       PORT: "3000"
-      WEB_HOSTS: read.alfredji.com
-      MCP_HOSTS: reading-mcp.alfredji.com
-      PUBLIC_WEB_URL: https://read.alfredji.com
-      PUBLIC_MCP_URL: https://reading-mcp.alfredji.com/mcp
+      WEB_HOSTS: read.zayl.dev
+      MCP_HOSTS: reading-mcp.zayl.dev
+      PUBLIC_WEB_URL: https://read.zayl.dev
+      PUBLIC_MCP_URL: https://reading-mcp.zayl.dev/mcp
       TTS_URL: http://host.docker.internal:8881    # Kokoro, native on mac13 (launchd, see voice/README.md)
       AUDIO_DIR: /data
     volumes:

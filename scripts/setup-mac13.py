@@ -16,8 +16,8 @@ from pathlib import Path
 DOCKER = '/Users/admin/.orbstack/bin/docker'
 CONTAINER, CFG = 'ps-later-auth', '/tmp/kc-reading-setup.cfg'
 REALM, CLIENT_ID, USERNAME = 'vault', 'claude-reading', 'ali'
-RESOURCE = 'https://reading-mcp.alfredji.com/mcp'
-ISSUER = f'https://later-auth.alfredji.com/realms/{REALM}'
+RESOURCE = 'https://reading-mcp.zayl.dev/mcp'
+ISSUER = f'https://later-auth.zayl.dev/realms/{REALM}'
 REDIRECTS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback',
              'http://localhost:33418/callback']  # Claude Code: --callback-port 33418
 ROOT = Path('/Users/admin/dev/personal-server/secrets')
