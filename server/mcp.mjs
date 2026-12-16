@@ -3,7 +3,7 @@ import * as z from 'zod';
 import * as db from './db.mjs';
 import { fetchReadable, guessKind, assertPublicUrl } from './fetcher.mjs';
 
-const APP = process.env.PUBLIC_WEB_URL || 'https://read.alfredji.com';
+const APP = process.env.PUBLIC_WEB_URL || 'https://read.zayl.dev';
 
 const INSTRUCTIONS = `This is Ali's reading list, also called his reading shelf (${APP}).
 It is the only place for things Ali wants to read, watch or listen to later. It replaces the old Obsidian reading folder; never save reading items to Obsidian.
