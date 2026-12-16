@@ -59,7 +59,7 @@ function ago(d){const n=days(d),dt=new Date(d);if(n<=0)return'today';if(n===1)re
 const mins=m=>m>=60?(m%60?Math.floor(m/60)+'h '+m%60+'m':m/60+' h'):m+' min';
 
 /* ---------- rows ---------- */
-function meta(i){const by=i.added_by==='claude'?' · from Claude':'';return `<div class="meta"><span>${esc(kindName(i.kind))} · ${mins(i.minutes)} · ${ago(i.added_at)}${by}</span>${typeof Listen!=='undefined'?Listen.rowNote(i):''}</div>`}
+function meta(i){return `<div class="meta"><span>${esc(kindName(i.kind))}</span><span>${mins(i.minutes)}</span><span>${ago(i.added_at)}</span>${i.added_by==='claude'?'<span>from Claude</span>':''}${typeof Listen!=='undefined'?Listen.rowNote(i):''}</div>`}
 function rowHTML(i,o={}){return `<div class="rowwrap" data-row="${esc(i.id)}"><div class="reveal">${icon('check','i sm')}Read</div><div class="rowin">
   <button class="row" data-read="${esc(i.id)}"><div class="t">${isNew(i)?'<i class="dot" title="New"></i>':''}<span>${esc(i.title)}</span></div>
   ${i.why?`<div class="w">${esc(i.why)}</div>`:''}${meta(i)}
@@ -79,13 +79,13 @@ function renderShelf(){
   <section><div class="sechead"><span class="label">Reading now</span></div>
     ${now.length?`<div class="list">${now.map(i=>rowHTML(i,{now:1})).join('')}</div>`:`<p class="empty">Nothing in progress. Open something below to start.</p>`}</section>
   <section><div class="pickline"><span>Not sure what to read?</span>${[[5,'5 min'],[15,'15 min'],[60,'Longer']].map(([v,t])=>`<button class="chip small" data-pick="${v}">${t}</button>`).join('')}</div></section>
-  <section><div class="sechead"><span class="label">Up next · ${l.length}</span><button class="textbtn" data-act="filter">${icon('settings','i sm')}Filter${nf?` <span class="n">${nf}</span>`:''}</button></div>
+  <section><div class="sechead"><span class="label">Up next <span class="cnt">${l.length}</span></span><button class="textbtn" data-act="filter">${icon('settings','i sm')}Filter${nf?` <span class="n">${nf}</span>`:''}</button></div>
     ${nf?`<div class="activef">${S.kind?`<button class="chip small" aria-pressed="true" data-clear="kind">${esc(kindName(S.kind))} ${icon('x','i sm')}</button>`:''}${S.tag?`<button class="chip small" aria-pressed="true" data-clear="tag">#${esc(S.tag)} ${icon('x','i sm')}</button>`:''}${S.sort!=='new'?`<button class="chip small" aria-pressed="true" data-clear="sort">${S.sort==='old'?'Oldest':'Shortest'} first ${icon('x','i sm')}</button>`:''}</div>`:''}
     <div class="list">${l.length?l.map(i=>rowHTML(i)).join(''):`<p class="empty">Nothing matches.<br><button class="btn ghost" data-act="clear">Clear filters</button></p>`}</div>
     ${!nf&&ss?`<button class="coll" data-settag="${SS}"><div class="body"><div class="t">Substack saved</div><div class="s">${ss} articles from your Substack list</div></div>${icon('chev','i sm')}</button>`:''}</section>
 `}
 function renderDone(){const l=items.filter(i=>i.status===S.doneSeg).sort((a,b)=>new Date(b.finished_at||b.opened_at||b.added_at)-new Date(a.finished_at||a.opened_at||a.added_at));
-  return `<section><div class="seg" role="group" style="max-width:320px">${[['read','Read'],['skipped','Skipped']].map(([v,t])=>`<button aria-pressed="${S.doneSeg===v}" data-seg="${v}">${t} · ${items.filter(i=>i.status===v).length}</button>`).join('')}</div>
+  return `<section><div class="seg" role="group" style="max-width:320px">${[['read','Read'],['skipped','Skipped']].map(([v,t])=>`<button aria-pressed="${S.doneSeg===v}" data-seg="${v}">${t} <span class="cnt">${items.filter(i=>i.status===v).length}</span></button>`).join('')}</div>
   <div class="list" style="margin-top:8px">${l.length?l.map(i=>rowHTML(i)).join(''):'<p class="empty">Nothing here yet.</p>'}</div></section>`}
 function renderSearch(){const q=S.q.trim().toLowerCase();
   if(!q)return `<p class="empty">Search titles, notes, links and tags. Finished items too.</p>`;
@@ -129,7 +129,7 @@ function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurif
   d.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}else if(!/^#(read|note)\//.test(h))a.removeAttribute('href')});
   return d.innerHTML}
 function renderReaderHead(){const it=readerItem&&byId(readerItem.id);if(!it)return;const h=$('rHead');if(!h)return;
-  h.innerHTML=`<div class="label">${esc(kindName(it.kind))} · ${mins(it.minutes)} · added ${ago(it.added_at)}${it.added_by==='claude'?' by Claude':''}</div><h1>${esc(it.title)}</h1>${it.why?`<p class="why">${esc(it.why)}</p>`:''}
+  h.innerHTML=`<div class="label meta-line"><span>${esc(kindName(it.kind))}</span><span>${mins(it.minutes)}</span><span>added ${ago(it.added_at)}${it.added_by==='claude'?' by Claude':''}</span></div><h1>${esc(it.title)}</h1>${it.why?`<p class="why">${esc(it.why)}</p>`:''}
   <div class="acts">${it.status!=='reading'&&it.status!=='read'?`<button class="btn primary" data-status="reading" data-id="${esc(it.id)}">${icon('play','i sm')}Start reading</button>`:''}${it.url?`<a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext','i sm')}Original</a>`:''}</div>
   ${it.tags.length?`<div class="tags">${it.tags.map(t=>`<span>#${esc(t)}</span>`).join('')}</div>`:''}`;
   const e=$('rEnd');if(e)e.hidden=it.status==='read'}
@@ -158,8 +158,9 @@ async function openNote(slug){S.readId=null;readerItem=null;readerFull=null;List
   catch(e){$('rBody').innerHTML=`<div class="notice">Could not load this note.</div>`}onReaderScroll()}
 function closeReader(){reader.classList.remove('open');document.body.classList.remove('reading');S.readId=null;readerItem=null;readerFull=null;Listen.leave();clearTimeout(pollT);render()}
 function onReaderScroll(){const max=reader.scrollHeight-reader.clientHeight,f=max>0?Math.min(1,reader.scrollTop/max):1;
-  $('rProg').style.width=(f*100)+'%';$('rTop').classList.toggle('scrolled',reader.scrollTop>80);closePop();
+  $('rProg').style.width=(f*100)+'%';$('rBar').classList.toggle('scrolled',reader.scrollTop>80);closePop();
   const it=S.readId&&byId(S.readId);if(!it||max<=0||!$('rText')?.querySelector('.prose:not(.ltext)'))return;
+  if(Listen.playing()&&Listen.isOpenFor(it.id))return; // while the voice plays, it moves the bookmark
   clearTimeout(progT);progT=setTimeout(()=>{if(S.readId!==it.id)return;const body={progress:f};
     if(settings.autoReading&&it.status==='unread'&&f>.1){body.status='reading';it.status='reading';it.opened_at=new Date().toISOString();toast('Moved to Reading now',()=>patch(it.id,{status:'unread'}));renderReaderHead()}
     it.progress=f;api('PATCH','/api/items/'+encodeURIComponent(it.id),body).catch(()=>{})},1200)}
@@ -178,6 +179,7 @@ function closeSheet(){if(!sheet.classList.contains('open'))return;sheet.classLis
 /* ---------- item menu ---------- */
 const pop=$('pop');
 function menuItems(it){const a=[],id=esc(it.id);
+  if(S.readId===it.id&&Listen.isOpenFor(it.id)){a.push(`<button class="mi" data-act="settings" data-reading="1">${icon('type','i sm')}Text size and font</button>`,`<button class="mi" data-act="stop-listen">${icon('x','i sm')}Stop listening</button>`,'<div class="msep"></div>')}
   if(S.readId!==it.id)a.push(`<button class="mi" data-read="${id}" data-as="read">${icon('read','i sm')}Read</button>`);
   if(S.readId!==it.id&&(it.has_body||it.listen))a.push(`<button class="mi" data-read="${id}" data-as="listen">${icon('headphones','i sm')}Listen</button>`);
   if(it.url)a.push(`<a class="mi" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext','i sm')}Open original</a>`);
@@ -260,14 +262,14 @@ function settingsSheet(readingOnly){const seg=(key,opts)=>`<div class="seg">${op
   ${readingOnly?'':`<div class="group"><div class="field"><div class="flabel">Theme</div>${seg('theme',[['system','System'],['light','Light'],['dark','Dark']])}</div>
     <label class="swrow"><span>Move to Reading now when I scroll<small>After about 10% of a note.</small></span><input type="checkbox" class="switch" id="autoR" ${settings.autoReading?'checked':''}></label></div>
   <div class="group"><div class="flabel">Listening</div>
-    <button class="swrow" data-act="voice" style="width:100%"><span>Voice<small>Used for new audio.</small></span><span class="mono">${esc(Listen.vname())} ›</span></button>
+    <button class="swrow" data-act="voice" style="width:100%"><span>Default voice<small>For new audio. You can pick another each time.</small></span><span class="mono">${esc(Listen.vname())} ›</span></button>
     <label class="swrow"><span>Make audio ahead for new items<small>Anything added from now on, up to an hour long. Older items get a button.</small></span><input type="checkbox" class="switch" id="autoL" ${settings.listenAhead!==false?'checked':''}></label></div>
   <div class="group"><p class="hint">Claude can add for you: say "add this to my reading list" in Claude Code or the Claude app.</p></div>`}`);
   const a=$('autoR');if(a)a.onchange=()=>{settings.autoReading=a.checked;saveSettings()}
   const l=$('autoL');if(l)l.onchange=()=>{settings.listenAhead=l.checked;saveSettings()}}
 
 /* ---------- toast ---------- */
-let tt;function toast(msg,undo){const t=$('toast');$('toastMsg').textContent=msg;const ub=$('toastUndo');ub.style.display=undo?'':'none';
+let tt;function toast(msg,undo,label='Undo'){const t=$('toast');$('toastMsg').textContent=msg;const ub=$('toastUndo');ub.style.display=undo?'':'none';ub.textContent=label;
   ub.onclick=()=>{t.classList.remove('show');undo()};t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),4000)}
 const MSG={reading:'Moved to Reading now',read:'Marked as read',skipped:'Skipped',unread:'Back to unread'};
 
@@ -323,6 +325,7 @@ document.addEventListener('click',e=>{
   else switch(d.act){
     case'add':addSheet();break;
     case'voice':Listen.voiceSheet();break;
+    case'stop-listen':closePop();closeSheet();Listen.close();break;
     case'reload':location.reload();break;
     case'close':closeSheet();break;
     case'search':openSearch();break;
