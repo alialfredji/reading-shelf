@@ -1,6 +1,6 @@
 // Two doors, two checks.
 // Web app (read.zayl.dev): Cloudflare Access signs every request; we verify that token here too.
-// Connector (MCP host): OAuth token from Keycloak (Claude apps) or a long random token (jobs on mac13).
+// Connector (MCP host): OAuth token from Keycloak (Claude apps) or a long random token (jobs on the server).
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createHash, timingSafeEqual } from 'node:crypto';
 

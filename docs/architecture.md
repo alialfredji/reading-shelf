@@ -7,7 +7,7 @@ Moved from the README.
 ```
 phone / laptop ─▶ Cloudflare Access ─▶ tunnel ─▶ Caddy ─▶ ps-reading-shelf:3000 ─▶ Postgres (reading_shelf)
 Claude app / Code ─▶ OAuth (later-auth.zayl.dev/realms/vault) ─▶ reading-mcp host ─▶ same container, /mcp
-jobs on mac13 ─▶ Bearer JOB_TOKEN ─▶ /mcp
+jobs on the server ─▶ Bearer JOB_TOKEN ─▶ /mcp
 ```
 
 ## Code
