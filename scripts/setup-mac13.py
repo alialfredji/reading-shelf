@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up the reading shelf's login on mac13. Idempotent. Never prints secrets.
+"""Set up the reading shelf's login on the server. Idempotent. Never prints secrets.
 
 Adds to the existing Keycloak realm `vault` (does not change the realm itself):
   client scope `reading`, confidential client `claude-reading` (PKCE, Claude callbacks only,

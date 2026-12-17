@@ -1,4 +1,4 @@
-// Listen: shelf items read aloud by Kokoro on mac13, ported from listen-lab.
+// Listen: shelf items read aloud by Kokoro on the server, ported from listen-lab.
 // Text -> sentences -> Kokoro (raw PCM) -> one ffmpeg per item -> one MP3 that grows while it is made,
 // plus the start and end time of every sentence so the reader can highlight along.
 //

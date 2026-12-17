@@ -1,11 +1,11 @@
-"""Kokoro voice server for mac13, run natively (onnxruntime on the Intel CPU is ~25x faster than in the OrbStack VM).
+"""Kokoro voice server for the home server, run natively (onnxruntime on the Intel CPU is ~25x faster than in the OrbStack VM).
 
 OpenAI-style subset:
   GET  /health
   GET  /v1/audio/voices
   POST /v1/audio/speech  {"input": "...", "voice": "af_heart", "speed": 1, "response_format": "pcm"}
        -> raw 24 kHz 16-bit mono PCM
-Binds to 127.0.0.1 only. Two requests at a time (PARALLEL), measured fastest on mac13.
+Binds to 127.0.0.1 only. Two requests at a time (PARALLEL), measured fastest on the server.
 """
 import json
 import os
@@ -26,7 +26,7 @@ kokoro = Kokoro(os.path.join(MODELS, "kokoro-v1.0.onnx"), os.path.join(MODELS, "
 VOICES = sorted(kokoro.get_voices())
 INFLIGHT = {}  # request id -> start time, for the watchdog
 STUCK_AFTER = float(os.environ.get("STUCK_AFTER", "150"))
-LOCK = threading.BoundedSemaphore(int(os.environ.get("PARALLEL", "2")))  # 2 at once is ~20% faster than 1 on mac13
+LOCK = threading.BoundedSemaphore(int(os.environ.get("PARALLEL", "2")))  # 2 at once is ~20% faster than 1 on the server
 
 
 def lang_for(voice: str) -> str:

@@ -4,3 +4,4 @@ node_modules/
 import.json
 prototype/data.json
 .DS_Store
+__pycache__/
