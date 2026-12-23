@@ -227,12 +227,14 @@ const Listen = (() => {
   const playing = () => !!(job && !audio.paused);
 
   /* ---------- jobs ---------- */
-  async function openJob(id, { seekSeg = null, seekT = null, play = false, fromScreen = false } = {}) {
+  async function openJob(id, { seekSeg = null, seekT = null, play = false, fromScreen = false, pre = null } = {}) {
     clearInterval(poll);
-    audio.pause(); audio.removeAttribute('src'); audio.load();
+    // keep the place in what you leave; the pause event comes too late for that
+    if (job && !audio.ended && audio.currentTime > 2) { store.set(posKey(job.id), audio.currentTime); saveSpot(); }
+    if (!pre) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     srcVersion = null; waiting = false; current = -1; follow = true;
-    let b;
-    try { b = await api('GET', '/api/listen/jobs/' + id + '?more=1'); } catch (e) { toast(e.message); return; }
+    let b = pre;   // the next chapter is fetched before it is needed, so nothing waits here
+    if (!b) try { b = await api('GET', '/api/listen/jobs/' + id + '?more=1'); } catch (e) { toast(e.message); return; }
     if (growing(b.job)) api('POST', `/api/listen/jobs/${id}/open`).then(r => { if (job && job.id === id) { job = r.job; update(); } }).catch(() => {});   // what you open is made first
     job = b.job; segs = b.segments; blocks = b.blocks; more = !!b.more;
     // audio that continues an older copy keeps that copy's spot
@@ -250,13 +252,51 @@ const Listen = (() => {
     }
     if (seekT != null) pendingSeek = { t: seekT, play };
     else if (seekSeg != null) pendingSeek = { t: segs[seekSeg]?.start ?? null, seg: seekSeg, play };
-    else { const pos = store.get(posKey(id), 0); pendingSeek = pos > 1 ? { t: pos, play } : null; }
+    else { const pos = spotOf(job); pendingSeek = pos > 1 ? { t: pos, play } : pre ? { t: 0, play } : null; }   // with pre the old file is still loaded, so its time must not carry over
     wantPlay = play && !pendingSeek;
     paintBar();
     if (viewing()) indexView(false); else update();
     if (growing(job)) poll = setInterval(refresh, 2500);
     mediaSession();
     if (past) toast('No audio for this part yet', makeRest, 'Make the rest');
+  }
+  // Where a chapter goes on. The second kept on this device, unless the shelf knows a clearly different place
+  // (read further with your eyes, or listened on another device).
+  function spotOf(j) {
+    const pos = store.get(posKey(j.id), 0), it = byId(j.item_id);
+    if (!Books.isCh(it) || j.status !== 'done' || !j.audio_seconds) return pos;
+    if (it.status === 'read') return 0;
+    const p = it.progress || 0;
+    return Math.abs(pos / j.audio_seconds - p) > 0.08 ? (p > 0.98 ? 0 : p * j.audio_seconds) : pos;
+  }
+  // Play an item from the shelf or the book page, without opening the reader.
+  async function playItem(id) {
+    try {
+      const r = await api('GET', '/api/listen/item/' + encodeURIComponent(id));
+      if (r.job) await openJob(r.job.id, { play: true }); else await make(id, true, job?.voice || defaultVoice());
+    } catch (e) { toast(`Could not play this. ${e.message}`); }
+  }
+  // The next chapter, fetched a minute before this one ends (and made, if it has no audio yet). A locked phone only
+  // lets the sound go on if the next file starts at once, so nothing may be left to load at that moment.
+  let nextUp = null, nextFor = null;
+  async function prepareNext() {
+    const it = byId(job.item_id), n = Books.isCh(it) && Books.nextAfter(it);
+    if (!n || nextFor === job.id + n.id) return;
+    const key = nextFor = job.id + n.id; nextUp = null;
+    try {
+      let j = (await api('GET', '/api/listen/item/' + encodeURIComponent(n.id))).job;
+      if (!j) j = (await api('POST', '/api/listen/jobs', { item_id: n.id, voice: job.voice })).job;
+      const b = await api('GET', `/api/listen/jobs/${j.id}?more=1`);
+      if (nextFor === key) nextUp = { item: n.id, b };
+    } catch { nextFor = null; }
+  }
+  function goOn() {
+    const from = job.item_id, inReader = viewing(), next = Books.heard(from);
+    if (!next) { if (!inReader) close(); render(); return; }
+    const pre = nextUp && nextUp.item === next.id && nextUp.b.job.audio ? nextUp.b : null; nextUp = null; nextFor = null;
+    if (pre) { openJob(pre.job.id, { play: true, pre }); if (audio.getAttribute('src')) audio.play().catch(() => {}); }
+    else playItem(next.id);
+    if (inReader) location.hash = 'read/' + encodeURIComponent(next.id); else if (!S.readId) render();
   }
   async function make(itemId, fromTop, voice = makeVoice || defaultVoice()) {
     const it = byId(itemId);
@@ -295,9 +335,9 @@ const Listen = (() => {
       update();
     } catch {}
   }
-  function close() {
+  function close(keep = true) {
     clearInterval(poll);
-    if (job) store.set(posKey(job.id), audio.currentTime);
+    if (job && keep && !audio.ended && audio.currentTime > 2) { store.set(posKey(job.id), audio.currentTime); saveSpot(); }
     audio.pause(); audio.removeAttribute('src'); audio.load();
     job = null; segs = []; blocks = []; ranges = []; idx = []; restRange = null; more = false; current = -1; srcVersion = null; pendingSeek = null;
     paintHL(); paintBar();
@@ -313,7 +353,7 @@ const Listen = (() => {
     $('rListen').hidden = full || !view;
     if (view) { const l = byId(view.itemId)?.listen; $('rListen').classList.toggle('has', !!(l && l.status === 'done')); }
     if (!full) $('lFollow').hidden = true;
-    if (has) { $('plTitle').textContent = job.title; $('plVoiceName').textContent = vname(job.voice); $('plSpeed').textContent = `${speed()}×`; }
+    if (has) { const it = byId(job.item_id); $('plTitle').textContent = Books.isCh(it) ? Books.chName(it) : job.title; $('plVoiceName').textContent = vname(job.voice); $('plSpeed').textContent = `${speed()}×`; }
     setBar();
   }
   function update() {
@@ -411,10 +451,12 @@ const Listen = (() => {
   function tick() {
     if (!job) return;
     const t = audio.currentTime || 0, T = total();
-    if (Math.floor(t) !== shownSec || seeking) { shownSec = Math.floor(t); $('tNow').textContent = fmt(t); }
+    if (Math.floor(t) !== shownSec || seeking) { shownSec = Math.floor(t); $('tNow').textContent = fmt(t); Books.paint();
+      const c = byId(job.item_id); if (Books.isCh(c) && job.status === 'done') $('plSub').textContent = `${c.book}, ${Books.left(c.book)}`; }
     if (!seeking) { const p = T ? Math.min(1000, 1000 * t / T) : 0; $('seek').value = p; $('seek').style.setProperty('--p', p / 10 + '%'); }
     $('plMiniBar').style.width = T ? `${Math.min(100, 100 * t / T)}%` : '0';
-    if (job.status === 'done') $('plSub').textContent = `${fmt(Math.max(0, (T - t) / speed()))} left`;
+    const chap = Books.isCh(byId(job.item_id));
+    if (job.status === 'done' && !chap) $('plSub').textContent = `${fmt(Math.max(0, (T - t) / speed()))} left`;
     if (segs.length && segs[0].start != null && srcVersion != null && audio.readyState >= 1) {
       const i = segAt(t);
       if (i !== current) { current = i; paintHL(); scrollToCurrent(); }
@@ -435,6 +477,7 @@ const Listen = (() => {
       try { navigator.mediaSession.setPositionState({ duration: Math.max(T, t), playbackRate: speed(), position: Math.min(t, Math.max(T, t)) }); } catch {}
     }
     if (reloads && audio.currentTime > reloadAt + 1) reloads = 0;   // playing again, so allow new tries later
+    if (srcVersion === 'final' && audio.duration - audio.currentTime < 90) prepareNext();
     if (Date.now() - lastSave > 4000) { lastSave = Date.now(); store.set(posKey(job.id), audio.currentTime); }
     // Listening moves the same bookmark as reading: progress on the shelf, and "Reading now" after a little while.
     if (Date.now() - lastProg > 15000 && total() > 0 && !audio.paused) saveSpot();
@@ -450,13 +493,13 @@ const Listen = (() => {
   audio.addEventListener('play', () => { audio.playbackRate = speed(); setPlayIcon(true); if (!raf) raf = requestAnimationFrame(frame); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
   audio.addEventListener('pause', () => {
     setPlayIcon(false); $('lFollow').hidden = true;
-    if (job) { store.set(posKey(job.id), audio.currentTime); if (audio.currentTime > 2) saveSpot(); }
+    if (job && audio.currentTime > 0) { store.set(posKey(job.id), audio.currentTime); if (audio.currentTime > 2) saveSpot(); }   // 0 means the file was just swapped
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
   });
   audio.addEventListener('ended', () => {
     if (srcVersion === 'final') {
       if (more) { toast('That is where the audio ends', makeRest, 'Make the rest'); return; }
-      if (job.status === 'done') { store.set(posKey(job.id), 0); toast('Finished listening'); }
+      if (job.status === 'done') { store.set(posKey(job.id), 0); if (Books.isCh(byId(job.item_id))) return goOn(); toast('Finished listening'); }
       return;
     }
     if (!growing(job) || job.done_segments > srcVersion) loadSrc(audio.currentTime, true);
@@ -464,6 +507,7 @@ const Listen = (() => {
   });
   function setPlayIcon(on) {
     for (const id of ['plPlay', 'plMiniPlay']) { $(id).innerHTML = ic(on ? 'pause' : 'play'); $(id).setAttribute('aria-label', on ? 'Pause' : 'Play'); }
+    Books.paint();
   }
   function toggle() {
     if (!job) return;
@@ -481,7 +525,7 @@ const Listen = (() => {
   $('plPlay').onclick = toggle; $('plMiniPlay').onclick = toggle;
   $('plB15').onclick = () => step(-15); $('plF15').onclick = () => step(15);
   $('plOpen').onclick = () => { if (job) location.hash = 'read/' + encodeURIComponent(job.item_id); };
-  $('plClose').onclick = close; $('rListen').onclick = start;
+  $('plClose').onclick = () => close(); $('rListen').onclick = start;
   $('seek').addEventListener('input', e => { seeking = true; const t = e.target.value / 1000 * total(); $('tNow').textContent = fmt(t); e.target.style.setProperty('--p', e.target.value / 10 + '%'); });
   $('seek').addEventListener('change', e => { seeking = false; follow = true; seekTo(e.target.value / 1000 * total()); });
 
@@ -495,7 +539,7 @@ const Listen = (() => {
 
   function mediaSession() {
     if (!('mediaSession' in navigator) || !job) return;
-    navigator.mediaSession.metadata = new MediaMetadata({ title: job.title, artist: `Reading shelf, ${vname(job.voice)}`, artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: $('plTitle').textContent || job.title, artist: byId(job.item_id)?.book || `Reading shelf, ${vname(job.voice)}`, artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
     const h = { play: resume, pause: hold, seekbackward: d => step(-(d.seekOffset || 15)), seekforward: d => step(d.seekOffset || 15),
       previoustrack: prevSeg, nexttrack: nextSeg, seekto: d => seekTo(d.seekTime) };
     for (const [k, f] of Object.entries(h)) { try { navigator.mediaSession.setActionHandler(k, f); } catch {} }
@@ -609,9 +653,12 @@ const Listen = (() => {
     return '';
   }
   const playingItem = () => job && job.item_id;
+  // How far the voice is in what plays, 0 to 1. Null for anything else, or before the file is at its spot.
+  const liveFraction = id => job && job.item_id === id && !pendingSeek && srcVersion != null && audio.readyState >= 1 && audio.currentTime > 1 && total() ? Math.min(1, audio.currentTime / total()) : null;
+  const forget = list => list.forEach(i => { if (i.listen) store.set(posKey(i.listen.job), 0); });
 
   setPlayIcon(false);
 
-  return { show, start, leave, make, rowNote, playingItem, playing, unfollow: () => { follow = false; }, isOpenFor: id => !!(job && job.item_id === id), close,
+  return { playItem, toggle, liveFraction, forget, show, start, leave, make, rowNote, playingItem, playing, unfollow: () => { follow = false; }, isOpenFor: id => !!(job && job.item_id === id), close,
     voiceSheet: () => voiceSheet('default'), vname: () => vname(defaultVoice()) };
 })();
