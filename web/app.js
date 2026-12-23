@@ -237,22 +237,24 @@ function menuItems(it){const a=[],id=esc(it.id);
   if(S.readId===it.id){a.push(`<button class="mi" data-act="find">${icon('search','i sm')}Find in text</button>`);
     if(Listen.isOpenFor(it.id))a.push(`<button class="mi" data-act="settings" data-reading="1">${icon('type','i sm')}Text size and font</button>`,`<button class="mi" data-act="stop-listen">${icon('x','i sm')}Stop listening</button>`);
     a.push('<div class="msep"></div>')}
+  if(Books.isCh(it))return a.join('')+Books.chMenuItems(it);
   if(S.readId!==it.id)a.push(`<button class="mi" data-read="${id}" data-as="read">${icon('read','i sm')}Read</button>`);
   if(S.readId!==it.id&&(it.has_body||it.listen))a.push(`<button class="mi" data-read="${id}" data-as="listen">${icon('headphones','i sm')}Listen</button>`);
   if(it.url)a.push(`<a class="mi" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext','i sm')}Open original</a>`);
   a.push('<div class="msep"></div>');
   if(it.status!=='reading')a.push(`<button class="mi" data-status="reading" data-id="${id}">${icon('play','i sm')}Start reading</button>`);
   if(it.status!=='read')a.push(`<button class="mi" data-status="read" data-id="${id}">${icon('check','i sm')}Mark as read</button>`);
-  if(!it.book&&(it.status==='unread'||it.status==='reading'))a.push(`<button class="mi" data-status="skipped" data-id="${id}">${icon('skip','i sm')}Skip</button>`);
+  if(it.status==='unread'||it.status==='reading')a.push(`<button class="mi" data-status="skipped" data-id="${id}">${icon('skip','i sm')}Skip</button>`);
   if(it.status!=='unread')a.push(`<button class="mi" data-status="unread" data-id="${id}">${icon('undo','i sm')}Back to unread</button>`);
   a.push('<div class="msep"></div>');
   a.push(`<button class="mi" data-edit="${id}">${icon('tag','i sm')}Tags, kind and notes</button>`);
   if(it.url)a.push(`<button class="mi" data-act="copy" data-id="${id}">${icon('copy','i sm')}Copy link</button>`);
   a.push(`<button class="mi danger" data-act="remove" data-id="${id}">${icon('trash','i sm')}Remove</button>`);
   return a.join('')}
-function openMenu(id,anchor,x,y){const it=byId(id);if(!it)return;
-  if(innerWidth<=760)return openSheet('menu',Books.isCh(it)?Books.chName(it):it.title,menuItems(it));
-  closePop();pop.innerHTML=menuItems(it);pop.classList.add('open');
+function openMenu(id,anchor,x,y){const bk=id.startsWith('book:')?Books.get(id.slice(5)):null,it=bk||byId(id);if(!it)return;
+  const html=bk?Books.menuItems(bk.book):menuItems(it);
+  if(innerWidth<=760)return openSheet('menu',Books.isCh(it)?Books.chName(it):it.title,html);
+  closePop();pop.innerHTML=html;pop.classList.add('open');
   if(anchor){const r=anchor.getBoundingClientRect();x=r.right-pop.offsetWidth;y=r.bottom+4}
   x=Math.max(8,Math.min(x,innerWidth-pop.offsetWidth-8));y=Math.min(y,innerHeight-pop.offsetHeight-8);
   pop.style.left=x+'px';pop.style.top=Math.max(8,y)+'px';pop.querySelector('.mi').focus({preventScroll:true})}
@@ -332,17 +334,18 @@ const MSG={reading:'Moved to Reading now',read:'Marked as read',skipped:'Skipped
 
 /* ---------- gestures: swipe left = read, long-press = menu ---------- */
 let swallow=0;
-function bindRows(root){root.querySelectorAll('[data-row]>.rowin').forEach(r=>{let x0,y0,dx=0,lock=null,pid,lp;const id=r.parentNode.dataset.row;
+function bindRows(root){// Books and chapters get the long press too, but no swipe: one slip should not finish a whole book.
+  root.querySelectorAll('[data-row]>.rowin,.ch[data-row]').forEach(r=>{let x0,y0,dx=0,lock=null,pid,lp;const own=r.classList.contains('rowin')?r.parentNode:r,id=own.dataset.row,swipe=!own.matches('.bookrow,.ch');
   r.onpointerdown=e=>{if(e.pointerType==='mouse')return;x0=e.clientX;y0=e.clientY;dx=0;lock=null;pid=e.pointerId;
     lp=setTimeout(()=>{if(!lock){swallow=Date.now();x0=null;getSelection()?.removeAllRanges();navigator.vibrate&&navigator.vibrate(12);openMenu(id,null,e.clientX,e.clientY)}},480)};
   r.onpointermove=e=>{if(x0==null||e.pointerId!==pid)return;const mx=e.clientX-x0,my=e.clientY-y0;
-    if(!lock&&Math.hypot(mx,my)>8){clearTimeout(lp);lock=Math.abs(mx)>Math.abs(my)?'x':'y';if(lock==='x'){r.setPointerCapture(pid);r.parentNode.classList.add('swiping')}}
-    if(lock==='x'){dx=Math.min(0,mx);r.style.transition='none';r.style.transform=`translateX(${dx}px)`}};
+    if(!lock&&Math.hypot(mx,my)>8){clearTimeout(lp);lock=Math.abs(mx)>Math.abs(my)?'x':'y';if(lock==='x'&&swipe){r.setPointerCapture(pid);r.parentNode.classList.add('swiping')}}
+    if(lock==='x'&&swipe){dx=Math.min(0,mx);r.style.transition='none';r.style.transform=`translateX(${dx}px)`}};
   r.onpointerup=r.onpointercancel=()=>{clearTimeout(lp);if(x0==null)return;r.style.transition='';
-    if(lock==='x'){swallow=Date.now();if(dx<-r.offsetWidth*.35){r.style.transform='translateX(-100%)';setTimeout(()=>patch(id,{status:'read'},MSG.read),180)}else{r.style.transform='';setTimeout(()=>r.parentNode.classList.remove('swiping'),200)}}
+    if(lock==='x'&&swipe){swallow=Date.now();if(dx<-r.offsetWidth*.35){r.style.transform='translateX(-100%)';setTimeout(()=>patch(id,{status:'read'},MSG.read),180)}else{r.style.transform='';setTimeout(()=>r.parentNode.classList.remove('swiping'),200)}}
     x0=null}})}
 document.addEventListener('contextmenu',e=>{const r=e.target.closest('[data-row]');if(!r)return;e.preventDefault();if(Date.now()-swallow<800)return;openMenu(r.dataset.row,null,e.clientX,e.clientY)});
-document.addEventListener('selectstart',e=>{if(e.target.closest&&e.target.closest('.rowwrap'))e.preventDefault()});
+document.addEventListener('selectstart',e=>{if(e.target.closest&&e.target.closest('.rowwrap,.ch'))e.preventDefault()});
 
 /* sheet: drag down to close */
 (()=>{let y0=null,dy=0;[$('grab'),$('shHead')].forEach(el=>{
@@ -358,8 +361,8 @@ $('q').addEventListener('keydown',e=>{if(e.key==='Escape')closeSearch()});
 
 /* ---------- clicks ---------- */
 document.addEventListener('click',e=>{
-  if(Date.now()-swallow<350&&e.target.closest('.rowin')){e.preventDefault();return}
-  if(pop.classList.contains('open')&&!e.target.closest('#pop')&&!e.target.closest('[data-menu]')&&e.target.closest('#rMore')==null)closePop();
+  if(Date.now()-swallow<350&&e.target.closest('[data-row]')){e.preventDefault();return}
+  if(pop.classList.contains('open')&&!e.target.closest('#pop')&&!e.target.closest('[data-menu],#bookMore')&&e.target.closest('#rMore')==null)closePop();
   const t=e.target.closest('[data-act],[data-read],[data-menu],[data-tab],[data-status],[data-seg],[data-edit],[data-setkind],[data-untag],[data-addtag],[data-settag],[data-clear],[data-fkind],[data-ftag],[data-sort],[data-pick],[data-set],a.mi');if(!t)return;
   const d=t.dataset;
   if(t.matches('a.mi')){closePop();closeSheet();return}
