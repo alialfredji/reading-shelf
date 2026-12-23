@@ -18,4 +18,4 @@ jobs on the server ─▶ Bearer JOB_TOKEN ─▶ /mcp
 - `server/fetcher.mjs` readable copies; refuses private network addresses
 - `web/` the app (no build step)
 - `scripts/export-obsidian.py` + `scripts/import.mjs` one-time move from Obsidian
-
+- `web/books.js` groups chapters into books: the book row, the book page, the chapter list, and going on to the next chapter

@@ -24,6 +24,7 @@ See `.env.example` for the settings a real deploy needs.
 ## Usage
 
 - Shelf: Reading now on top, then Up next. Filter by kind or tag, sort, search everything.
+- Books: chapters saved with the same book name show as one book, with progress for the book and each chapter. Listening goes on to the next open chapter by itself.
 - Reader: notes and saved copies of web pages, read in the app. Remembers where you stopped.
 - Links get a readable copy saved in the background. Paid posts keep the free preview. YouTube keeps the title.
 - Listen: items can be read aloud by a local voice server (see [voice/README.md](voice/README.md)).

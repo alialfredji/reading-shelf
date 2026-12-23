@@ -12,6 +12,8 @@ settings:'<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx=
 refresh:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
 up:'<path d="m18 15-6-6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
 headphones:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>'};
+P.list='<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>';
+P.playf='<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>';P.pause='<g fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></g>';
 const icon=(n,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
 const hydrate=r=>r.querySelectorAll('svg[data-i]').forEach(s=>{s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.innerHTML=P[s.dataset.i]||''});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -46,11 +48,11 @@ async function api(method,path,body){
 const KINDS={article:'Article',video:'Video',podcast:'Podcast',course:'Course',research:'Research',book:'Book',digest:'Digest',note:'Note'};
 const SS='substack-saved';
 let items=[],loaded=false;
-const S={tab:'shelf',searching:false,q:'',kind:'',tag:'',sort:'new',doneSeg:'read',readId:null,budget:15,pickIx:0};
+const S={tab:'shelf',searching:false,q:'',kind:'',tag:'',sort:'new',doneSeg:'read',readId:null,book:'',budget:15,pickIx:0};
 const byId=id=>items.find(i=>i.id===id);
 const kindName=k=>KINDS[k]||(k?k[0].toUpperCase()+k.slice(1):'Other');
 const allKinds=()=>[...new Set([...Object.keys(KINDS),...items.map(i=>i.kind)])];
-const openItems=()=>items.filter(i=>i.status==='unread'||i.status==='reading');
+const openItems=()=>Books.units().filter(i=>i.status==='unread'||i.status==='reading');
 const inColl=i=>i.tags.includes(SS);
 const days=d=>Math.floor((Date.now()-new Date(d))/864e5);
 const isNew=i=>i.status==='unread'&&days(i.added_at)<4&&!inColl(i);
@@ -61,7 +63,7 @@ const mins=m=>m>=60?(m%60?Math.floor(m/60)+'h '+m%60+'m':m/60+' h'):m+' min';
 
 /* ---------- rows ---------- */
 function meta(i){return `<div class="meta"><span>${esc(kindName(i.kind))}</span><span>${mins(i.minutes)}</span>${i.status==='reading'&&pct(i)>0?`<span>${pct(i)}% read</span>`:''}<span>${ago(i.added_at)}</span>${i.added_by==='claude'?'<span>from Claude</span>':''}${typeof Listen!=='undefined'?Listen.rowNote(i):''}</div>`}
-function rowHTML(i,o={}){return `<div class="rowwrap" data-row="${esc(i.id)}"><div class="reveal">${icon('check','i sm')}Read</div><div class="rowin">
+function rowHTML(i,o={}){if(i.ch)return Books.row(i);return `<div class="rowwrap" data-row="${esc(i.id)}"><div class="reveal">${icon('check','i sm')}Read</div><div class="rowin">
   <button class="row" data-read="${esc(i.id)}"><div class="t">${isNew(i)?'<i class="dot" title="New"></i>':''}<span>${esc(i.title)}</span></div>
   ${i.why?`<div class="w">${esc(i.why)}</div>`:''}${meta(i)}
   ${o.now?`<div class="bar" aria-label="${pct(i)}% read"><i style="width:${Math.max(2,pct(i))}%"></i></div>`:''}</button>
@@ -74,7 +76,7 @@ function upNext(){let l=openItems().filter(i=>i.status!=='reading');
   if(S.tag)l=l.filter(i=>i.tags.includes(S.tag));
   return l.sort(S.sort==='old'?(a,b)=>new Date(a.added_at)-new Date(b.added_at):S.sort==='short'?(a,b)=>a.minutes-b.minutes:(a,b)=>new Date(b.added_at)-new Date(a.added_at))}
 function renderShelf(){
-  const now=items.filter(i=>i.status==='reading').sort((a,b)=>new Date(b.opened_at||0)-new Date(a.opened_at||0));
+  const now=Books.units().filter(i=>i.status==='reading').sort((a,b)=>new Date(b.opened_at||0)-new Date(a.opened_at||0));
   const l=upNext(),ss=openItems().filter(inColl).length,nf=(S.kind?1:0)+(S.tag?1:0)+(S.sort!=='new'?1:0);
   return `<nav class="sources phone-only" aria-label="Open elsewhere">${SOURCES.map(s=>`<a class="chip small" href="${s.u}" target="_blank" rel="noopener">${icon('ext','i sm')}${s.n}</a>`).join('')}</nav>
   <section><div class="sechead"><span class="label">Reading now</span></div>
@@ -85,25 +87,26 @@ function renderShelf(){
     <div class="list">${l.length?l.map(i=>rowHTML(i)).join(''):`<p class="empty">Nothing matches.<br><button class="btn ghost" data-act="clear">Clear filters</button></p>`}</div>
     ${!nf&&ss?`<button class="coll" data-settag="${SS}"><div class="body"><div class="t">Substack saved</div><div class="s">${ss} articles from your Substack list</div></div>${icon('chev','i sm')}</button>`:''}</section>
 `}
-function renderDone(){const l=items.filter(i=>i.status===S.doneSeg).sort((a,b)=>new Date(b.finished_at||b.opened_at||b.added_at)-new Date(a.finished_at||a.opened_at||a.added_at));
-  return `<section><div class="seg" role="group" style="max-width:320px">${[['read','Read'],['skipped','Skipped']].map(([v,t])=>`<button aria-pressed="${S.doneSeg===v}" data-seg="${v}">${t} <span class="cnt">${items.filter(i=>i.status===v).length}</span></button>`).join('')}</div>
+function renderDone(){const all=Books.units(),l=all.filter(i=>i.status===S.doneSeg).sort((a,b)=>new Date(b.finished_at||b.opened_at||b.added_at)-new Date(a.finished_at||a.opened_at||a.added_at));
+  return `<section><div class="seg" role="group" style="max-width:320px">${[['read','Read'],['skipped','Skipped']].map(([v,t])=>`<button aria-pressed="${S.doneSeg===v}" data-seg="${v}">${t} <span class="cnt">${all.filter(i=>i.status===v).length}</span></button>`).join('')}</div>
   <div class="list" style="margin-top:8px">${l.length?l.map(i=>rowHTML(i)).join(''):'<p class="empty">Nothing here yet.</p>'}</div></section>`}
 function renderSearch(){const q=S.q.trim().toLowerCase();
   if(!q)return `<p class="empty">Search titles, notes, links and tags. Finished items too.</p>`;
   const words=q.split(/\s+/);
-  const l=items.filter(i=>{const h=(i.title+' '+i.why+' '+i.url+' '+i.tags.join(' ')+' '+i.kind).toLowerCase();return words.every(w=>h.includes(w))})
+  const l=Books.units().filter(i=>{const h=(i.title+' '+(i.ch?i.ch.map(c=>c.chapter).join(' ')+' ':'')+i.why+' '+i.url+' '+i.tags.join(' ')+' '+i.kind).toLowerCase();return words.every(w=>h.includes(w))})
     .sort((a,b)=>(a.status==='read'||a.status==='skipped')-(b.status==='read'||b.status==='skipped')||new Date(b.added_at)-new Date(a.added_at));
   return `<section><div class="sechead"><span class="label">${l.length} found</span></div><div class="list">${l.length?l.map(i=>rowHTML(i)).join(''):'<p class="empty">Nothing found.</p>'}</div></section>`}
 function render(){
   if(!loaded)return;
   const v=$('view');
   $('title').textContent=S.tab==='done'?'Finished':'Reading';
-  $('title').hidden=S.searching;$('searchbar').hidden=!S.searching;$('searchBtn').hidden=S.searching;
-  v.innerHTML=S.searching?renderSearch():S.tab==='done'?renderDone():renderShelf();
+  const bk=S.searching?'':S.book;$('title').hidden=S.searching||!!bk;for(const x of['bookBack','bookGap','bookMore'])$(x).hidden=!bk;$('topSet').hidden=!!bk;$('searchbar').hidden=!S.searching;$('searchBtn').hidden=S.searching;
+  v.innerHTML=S.searching?renderSearch():bk?Books.page(bk):S.tab==='done'?renderDone():renderShelf();
   bindRows(v);
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===S.tab&&!S.readId&&!S.searching?'page':'false'));
   document.querySelectorAll('[data-count=open]').forEach(e=>e.textContent=openItems().filter(i=>!inColl(i)).length);
-  document.querySelectorAll('[data-count=done]').forEach(e=>e.textContent=items.filter(i=>i.status==='read').length)}
+  document.querySelectorAll('[data-count=done]').forEach(e=>e.textContent=Books.units().filter(i=>i.status==='read').length);
+  Books.paint()}
 
 /* ---------- data ---------- */
 // Plain https links: on a phone with the app installed, iOS and Android open the app; otherwise a new browser tab.
@@ -130,6 +133,7 @@ function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurif
   d.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}else if(!/^#(read|note)\//.test(h))a.removeAttribute('href')});
   return d.innerHTML}
 function renderReaderHead(){const it=readerItem&&byId(readerItem.id);if(!it)return;const h=$('rHead');if(!h)return;
+  if(Books.isCh(it)){h.innerHTML=Books.readerHead(it);const e=$('rEnd');if(e)e.innerHTML=Books.readerEnd(it);return Books.paint()}
   h.innerHTML=`<div class="label meta-line"><span>${esc(kindName(it.kind))}</span><span>${mins(it.minutes)}</span><span>added ${ago(it.added_at)}${it.added_by==='claude'?' by Claude':''}</span></div><h1>${esc(it.title)}</h1>${it.why?`<p class="why">${esc(it.why)}</p>`:''}
   <div class="acts">${it.status!=='reading'&&it.status!=='read'?`<button class="btn primary" data-status="reading" data-id="${esc(it.id)}">${icon('play','i sm')}Start reading</button>`:''}${it.url?`<a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">${icon('ext','i sm')}Original</a>`:''}</div>
   ${it.tags.length?`<div class="tags">${it.tags.map(t=>`<span>#${esc(t)}</span>`).join('')}</div>`:''}`;
@@ -142,8 +146,8 @@ async function openReader(id){
   const it=byId(id);if(!it)return closeReader();
   if(S.readId!==id)closeFind();
   S.readId=id;readerItem=it;document.body.classList.add('reading');clearTimeout(pollT);
-  $('rTitle').textContent=it.title;$('rMore').hidden=false;$('rListen').hidden=false;readerFull=null;
-  $('rBody').innerHTML=`<div class="head" id="rHead"></div><div id="rText"><p class="empty">Loading…</p></div><div class="endbox" id="rEnd"><p>Done with this one?</p><button class="btn primary" data-act="finish" data-id="${esc(id)}">${icon('check','i sm')}Mark as read</button></div>`;
+  $('rTitle').textContent=Books.isCh(it)?Books.chName(it):it.title;Books.readerBar(it);$('rMore').hidden=false;$('rListen').hidden=false;readerFull=null;
+  $('rBody').innerHTML=`<div class="head" id="rHead"></div><div id="rText"><p class="empty">Loading…</p></div>${Books.isCh(it)?'<div id="rEnd"></div>':`<div class="endbox" id="rEnd"><p>Done with this one?</p><button class="btn primary" data-act="finish" data-id="${esc(id)}">${icon('check','i sm')}Mark as read</button></div>`}`;
   renderReaderHead();reader.classList.add('open');reader.scrollTop=0;onReaderScroll();
   try{const full=(await api('GET','/api/items/'+encodeURIComponent(id))).item;if(S.readId!==id)return;Object.assign(it,full,{body_md:undefined});
     readerFull=full;renderReaderBody();renderReaderHead();
@@ -153,7 +157,7 @@ async function openReader(id){
       if(it.progress>.02&&it.progress<.98&&max>0){reader.scrollTop=it.progress*max;toast(`Back where you stopped, ${pct(it)}%`)}onReaderScroll()});
     api('PATCH','/api/items/'+encodeURIComponent(id),{opened_at:new Date().toISOString()}).then(r=>Object.assign(it,r.item)).catch(()=>{})}
   catch(e){$('rText').innerHTML=`<div class="notice">Could not load the text. ${esc(e.message)}</div>`}}
-async function openNote(slug){closeFind();S.readId=null;readerItem=null;readerFull=null;Listen.leave();document.body.classList.add('reading');$('rMore').hidden=true;$('rListen').hidden=true;
+async function openNote(slug){Books.readerBar(null);closeFind();S.readId=null;readerItem=null;readerFull=null;Listen.leave();document.body.classList.add('reading');$('rMore').hidden=true;$('rListen').hidden=true;
   $('rBody').innerHTML='<p class="empty">Loading…</p>';reader.classList.add('open');reader.scrollTop=0;
   try{const d=(await api('GET','/api/docs/'+encodeURIComponent(slug))).doc;$('rTitle').textContent=d.title;
     $('rBody').innerHTML=`<div class="head"><div class="label">Linked note</div><h1>${esc(d.title)}</h1></div><div class="prose">${mdToHtml(d.body_md)}</div>`}
@@ -170,7 +174,7 @@ function onReaderScroll(){const max=reader.scrollHeight-reader.clientHeight,f=ma
 function paintPos(f){const e=$('rPos'),it=S.readId&&byId(S.readId);
   if(!it||!$('rText')?.querySelector('.prose')){e.textContent='';return}
   const p=Math.round(f*100),left=it.minutes?Math.ceil(it.minutes*(1-f)):0;
-  e.innerHTML=`<b>${p}%</b>${left>0&&p<100?`<span class="left"> · ${mins(left)} left</span>`:''}`;e.setAttribute('aria-label',`${p}% read`)}
+  e.innerHTML=`<b>${p}%</b>${left>0&&p<100?`<span class="left">, ${mins(left)} left</span>`:''}`;e.setAttribute('aria-label',`${p}% read`)}
 reader.addEventListener('scroll',onReaderScroll,{passive:true});
 // The mini player sits right under the reader's bar, which grows when the find row opens.
 new ResizeObserver(()=>{const h=$('rBar').offsetHeight;if(h)document.documentElement.style.setProperty('--rbarh',h+'px')}).observe($('rBar'));
@@ -238,7 +242,7 @@ function menuItems(it){const a=[],id=esc(it.id);
   a.push('<div class="msep"></div>');
   if(it.status!=='reading')a.push(`<button class="mi" data-status="reading" data-id="${id}">${icon('play','i sm')}Start reading</button>`);
   if(it.status!=='read')a.push(`<button class="mi" data-status="read" data-id="${id}">${icon('check','i sm')}Mark as read</button>`);
-  if(it.status==='unread'||it.status==='reading')a.push(`<button class="mi" data-status="skipped" data-id="${id}">${icon('skip','i sm')}Skip</button>`);
+  if(!it.book&&(it.status==='unread'||it.status==='reading'))a.push(`<button class="mi" data-status="skipped" data-id="${id}">${icon('skip','i sm')}Skip</button>`);
   if(it.status!=='unread')a.push(`<button class="mi" data-status="unread" data-id="${id}">${icon('undo','i sm')}Back to unread</button>`);
   a.push('<div class="msep"></div>');
   a.push(`<button class="mi" data-edit="${id}">${icon('tag','i sm')}Tags, kind and notes</button>`);
@@ -246,7 +250,7 @@ function menuItems(it){const a=[],id=esc(it.id);
   a.push(`<button class="mi danger" data-act="remove" data-id="${id}">${icon('trash','i sm')}Remove</button>`);
   return a.join('')}
 function openMenu(id,anchor,x,y){const it=byId(id);if(!it)return;
-  if(innerWidth<=760)return openSheet('menu',it.title,menuItems(it));
+  if(innerWidth<=760)return openSheet('menu',Books.isCh(it)?Books.chName(it):it.title,menuItems(it));
   closePop();pop.innerHTML=menuItems(it);pop.classList.add('open');
   if(anchor){const r=anchor.getBoundingClientRect();x=r.right-pop.offsetWidth;y=r.bottom+4}
   x=Math.max(8,Math.min(x,innerWidth-pop.offsetWidth-8));y=Math.min(y,innerHeight-pop.offsetHeight-8);
@@ -304,7 +308,7 @@ function pickSheet(){const b=S.budget;const pk=openItems().filter(i=>i.status===
     .sort((a,c)=>isNew(c)-isNew(a)||new Date(c.added_at)-new Date(a.added_at));
   const p=pk[S.pickIx%Math.max(1,pk.length)];
   openSheet('pick',b===60?'Something longer':`Something for ${b} min`,p?`<div class="t" style="font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.25">${esc(p.title)}</div>${p.why?`<p style="color:var(--body);margin-top:6px">${esc(p.why)}</p>`:''}${meta(p)}`:'<p class="empty">Nothing that fits. Try another length.</p>',
-    p?`<button class="btn ghost" data-act="another" style="flex:1" ${pk.length<2?'disabled':''}>${icon('shuffle','i sm')}Another</button><button class="btn primary" data-read="${esc(p.id)}" style="flex:2">${icon('read','i sm')}Read</button>`:'')}
+    p?`<button class="btn ghost" data-act="another" style="flex:1" ${pk.length<2?'disabled':''}>${icon('shuffle','i sm')}Another</button><button class="btn primary" ${p.ch?`data-book="${esc(p.book)}"`:`data-read="${esc(p.id)}"`} style="flex:2">${icon('read','i sm')}${p.ch?'Open':'Read'}</button>`:'')}
 function settingsSheet(readingOnly){const seg=(key,opts)=>`<div class="seg">${opts.map(([v,t])=>`<button aria-pressed="${settings[key]===v}" data-set="${key}" data-val="${v}">${t}</button>`).join('')}</div>`;
   openSheet('settings',readingOnly?'Text':'Settings',`<div class="group"><div class="preview">The quick read: short sentences, easy on the eyes, at the size you like.</div>
     <div class="field"><div class="flabel">Text size</div><div class="stepper"><button class="btn ghost" data-act="size" data-d="-1" aria-label="Smaller text">A−</button><output id="sizeOut">${settings.textSize}px</output><button class="btn ghost" data-act="size" data-d="1" aria-label="Larger text">A+</button></div></div>
@@ -327,7 +331,7 @@ const MSG={reading:'Moved to Reading now',read:'Marked as read',skipped:'Skipped
 
 /* ---------- gestures: swipe left = read, long-press = menu ---------- */
 let swallow=0;
-function bindRows(root){root.querySelectorAll('.rowin').forEach(r=>{let x0,y0,dx=0,lock=null,pid,lp;const id=r.parentNode.dataset.row;
+function bindRows(root){root.querySelectorAll('[data-row]>.rowin').forEach(r=>{let x0,y0,dx=0,lock=null,pid,lp;const id=r.parentNode.dataset.row;
   r.onpointerdown=e=>{if(e.pointerType==='mouse')return;x0=e.clientX;y0=e.clientY;dx=0;lock=null;pid=e.pointerId;
     lp=setTimeout(()=>{if(!lock){swallow=Date.now();x0=null;getSelection()?.removeAllRanges();navigator.vibrate&&navigator.vibrate(12);openMenu(id,null,e.clientX,e.clientY)}},480)};
   r.onpointermove=e=>{if(x0==null||e.pointerId!==pid)return;const mx=e.clientX-x0,my=e.clientY-y0;
@@ -360,7 +364,7 @@ document.addEventListener('click',e=>{
   if(t.matches('a.mi')){closePop();closeSheet();return}
   if(d.read){closeSheet();closePop();if(S.searching){S.searching=false}S.listenNext=d.as==='listen';location.hash='read/'+encodeURIComponent(d.read)}
   else if(d.menu)openMenu(d.menu,t);
-  else if(d.tab){S.searching=false;S.tab=d.tab;location.hash=d.tab;render()}
+  else if(d.tab){S.searching=false;S.book='';S.tab=d.tab;location.hash=d.tab;render()}
   else if(d.status){closePop();if(sheetKind==='menu')closeSheet();patch(d.id,{status:d.status},MSG[d.status])}
   else if(d.seg){S.doneSeg=d.seg;render()}
   else if(d.edit)editSheet(d.edit);
@@ -391,7 +395,8 @@ document.addEventListener('click',e=>{
     case'filter':filterSheet();break;
     case'clear':S.kind='';S.tag='';S.sort='new';render();if(sheetKind==='filter')closeSheet();break;
     case'another':S.pickIx++;pickSheet();break;
-    case'back':location.hash=S.searching?'shelf':(S.tab==='done'?'done':'shelf');break;
+    case'book-back':location.hash=S.tab==='done'?'done':'shelf';break;
+    case'back':if(S.readId&&Books.isCh(byId(S.readId))){location.hash=Books.href(byId(S.readId).book);break}location.hash=S.searching?'shelf':(S.tab==='done'?'done':'shelf');break;
     case'finish':patch(d.id,{status:'read'},MSG.read);location.hash=S.tab==='done'?'done':'shelf';break;
     case'refetch':api('POST','/api/items/'+encodeURIComponent(d.id)+'/refetch').then(()=>{byId(d.id).body_status='pending';openReader(d.id)}).catch(err=>toast(err.message));break;
     case'addtag':addTag(d.id,$('newTag').value);break;
@@ -407,7 +412,7 @@ scrim.onclick=closeSheet;
 document.addEventListener('keydown',e=>{
   const inReader=reader.classList.contains('open')&&!sheet.classList.contains('open');
   if(inReader&&(e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='f'){e.preventDefault();return openFind()}
-  if(e.key==='Escape'){if(pop.classList.contains('open'))return closePop();if(sheet.classList.contains('open'))return closeSheet();if(F.open)return closeFind();if(reader.classList.contains('open'))return void(location.hash='shelf');if(S.searching)return closeSearch()}
+  if(e.key==='Escape'){if(pop.classList.contains('open'))return closePop();if(sheet.classList.contains('open'))return closeSheet();if(F.open)return closeFind();if(reader.classList.contains('open')){const it=S.readId&&byId(S.readId);return void(location.hash=Books.isCh(it)?Books.href(it.book):'shelf')}if(S.searching)return closeSearch();if(S.book)return void(location.hash=S.tab)}
   if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.key==='n'||e.key==='N'){e.preventDefault();addSheet()}else if(e.key==='/'){e.preventDefault();inReader?openFind():openSearch()}});
 addEventListener('scroll',()=>{$('top').classList.toggle('scrolled',scrollY>4);closePop()},{passive:true});
@@ -418,6 +423,7 @@ async function route(){const h=decodeURIComponent(location.hash.slice(1));closeS
   if(h.startsWith('read/')){if(!loaded)await load();return openReader(h.slice(5))}
   if(h.startsWith('note/'))return openNote(h.slice(5));
   closeFind();reader.classList.remove('open');document.body.classList.remove('reading');S.readId=null;readerItem=null;readerFull=null;Listen.leave();
+  const was=S.book;S.book=h.startsWith('book/')?h.slice(5):'';if(S.book){S.searching=false;render();if(was!==S.book)scrollTo(0,0);return}
   S.tab=h==='done'?'done':'shelf';render()}
 addEventListener('hashchange',route);
 $('sideSources').innerHTML=SOURCES.map(s=>`<a class="navi" href="${s.u}" target="_blank" rel="noopener">${s.n}</a>`).join('');

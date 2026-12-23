@@ -24,10 +24,13 @@ export async function migrate() {
 }
 
 const LIST_COLS = `id, title, why, kind, status, url, added_by, added_at, minutes, tags, body_status, body_note,
-  progress, place, opened_at, finished_at, (body_md <> '') as has_body`;
+  progress, place, opened_at, finished_at, book, book_author, chapter, chapter_no, (body_md <> '') as has_body`;
 
 export const cleanTag = t => String(t).trim().toLowerCase().replace(/^#/, '').replace(/[^a-z0-9\-_ ]/g, '').replace(/\s+/g, '-').slice(0, 40);
 export const cleanKind = k => (String(k || 'article').trim().toLowerCase().replace(/[^a-z0-9\- ]/g, '').slice(0, 24)) || 'article';
+
+const cleanText = v => String(v ?? '').trim().slice(0, 300);
+const cleanNo = v => Math.min(9999, Math.max(0, v | 0));
 
 export function slugId(title) {
   const base = String(title).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'item';
@@ -63,16 +66,18 @@ export async function addItem(f) {
   const id = f.id || slugId(f.title);
   const body = f.body_md || '';
   const r = await pool.query(
-    `insert into items (id, title, why, kind, status, url, added_by, added_at, minutes, tags, body_md, body_status, body_note, opened_at)
-     values ($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz, now()),$9,$10,$11,$12,$13,$14) returning id`,
+    `insert into items (id, title, why, kind, status, url, added_by, added_at, minutes, tags, body_md, body_status, body_note, opened_at, book, book_author, chapter, chapter_no)
+     values ($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz, now()),$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id`,
     [id, String(f.title).slice(0, 300), String(f.why || '').slice(0, 500), cleanKind(f.kind), STATUSES.includes(f.status) ? f.status : 'unread',
      f.url || '', f.added_by || 'you', f.added_at || null, Math.max(1, f.minutes | 0 || estimateMinutes(body) || 10),
      [...new Set((f.tags || []).map(cleanTag).filter(Boolean))], body,
-     f.body_status || (body ? 'ok' : (f.url ? 'pending' : 'none')), f.body_note || '', f.status === 'reading' ? new Date() : null]);
+     f.body_status || (body ? 'ok' : (f.url ? 'pending' : 'none')), f.body_note || '', f.status === 'reading' ? new Date() : null,
+     cleanText(f.book), cleanText(f.book_author), cleanText(f.chapter), cleanNo(f.chapter_no)]);
   return r.rows[0].id;
 }
 
-const EDITABLE = ['title', 'why', 'kind', 'status', 'url', 'minutes', 'tags', 'progress', 'place', 'body_md', 'body_status', 'body_note', 'opened_at'];
+const EDITABLE = ['title', 'why', 'kind', 'status', 'url', 'minutes', 'tags', 'progress', 'place', 'body_md', 'body_status', 'body_note', 'opened_at',
+  'book', 'book_author', 'chapter', 'chapter_no'];
 export async function updateItem(id, patch) {
   const sets = [], args = [];
   for (const k of EDITABLE) {
@@ -82,11 +87,13 @@ export async function updateItem(id, patch) {
     if (k === 'kind') v = cleanKind(v);
     if (k === 'tags') v = [...new Set((v || []).map(cleanTag).filter(Boolean))];
     if (k === 'progress') v = Math.min(1, Math.max(0, Number(v) || 0));
+    if (k === 'book' || k === 'book_author' || k === 'chapter') v = cleanText(v);
+    if (k === 'chapter_no') v = cleanNo(v);
     if (k === 'opened_at') v = v ? new Date(v) : new Date();
     args.push(v); sets.push(`${k} = $${args.length}`);
     if (k === 'status') {
-      if (v === 'reading') sets.push('opened_at = coalesce(opened_at, now())');
-      if (v === 'read') sets.push('finished_at = now()', 'progress = 1');
+      if (v === 'reading' && !('opened_at' in patch)) sets.push('opened_at = coalesce(opened_at, now())');
+      if (v === 'read') sets.push('finished_at = now()', ...('progress' in patch ? [] : ['progress = 1']));
       if (v === 'unread') sets.push('finished_at = null');
     }
   }

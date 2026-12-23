@@ -20,6 +20,7 @@ const STATIC = {
   '/': ['web/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['web/app.js', 'text/javascript; charset=utf-8'],
   '/listen.js': ['web/listen.js', 'text/javascript; charset=utf-8'],
+  '/books.js': ['web/books.js', 'text/javascript; charset=utf-8'],
   '/app.css': ['web/app.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['web/manifest.webmanifest', 'application/manifest+json'],
   '/icon.svg': ['web/icon.svg', 'image/svg+xml'],
@@ -37,7 +38,7 @@ let pageHtml = null;
 async function page() {
   if (pageHtml && env.NODE_ENV === 'production') return pageHtml;
   let html = await readFile(new URL(STATIC['/'][0], ROOT), 'utf8');
-  for (const f of ['/app.js', '/listen.js', '/app.css']) {
+  for (const f of ['/app.js', '/books.js', '/listen.js', '/app.css']) {
     const v = createHash('sha256').update(await readFile(new URL(STATIC[f][0], ROOT))).digest('hex').slice(0, 10);
     html = html.replace(`"${f}"`, `"${f}?v=${v}"`);
   }

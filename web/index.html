@@ -43,13 +43,16 @@
 <div class="app">
 <main>
   <header class="top" id="top">
+    <button class="iconbtn" id="bookBack" data-act="book-back" aria-label="Back to shelf" hidden><svg class="i" data-i="back"></svg></button>
     <h1 id="title">Reading</h1>
+    <span class="grow" id="bookGap" hidden></span>
     <div class="searchbar" id="searchbar" hidden>
       <label><svg class="i sm" data-i="search"></svg><input id="q" type="search" placeholder="Search your shelf" enterkeyhint="search" aria-label="Search your shelf" autocomplete="off"></label>
       <button class="cancel" data-act="search-close">Cancel</button>
     </div>
     <button class="iconbtn" id="searchBtn" data-act="search" aria-label="Search"><svg class="i" data-i="search"></svg></button>
-    <button class="iconbtn phone-only" data-act="settings" aria-label="Settings"><svg class="i" data-i="settings"></svg></button>
+    <button class="iconbtn" id="bookMore" aria-label="Book actions" hidden><svg class="i" data-i="more"></svg></button>
+    <button class="iconbtn phone-only" id="topSet" data-act="settings" aria-label="Settings"><svg class="i" data-i="settings"></svg></button>
   </header>
   <div id="view"><p class="empty">Loading…</p></div>
 </main>
@@ -75,6 +78,7 @@
         <button class="chip small vchip" id="plVoice" aria-label="Voice and speed"><span id="plVoiceName">Heart</span><span class="mono" id="plSpeed">1×</span></button>
       </div>
       <button class="lbtn" id="rListen" aria-label="Listen"><svg class="i sm" data-i="headphones"></svg><span>Listen</span></button>
+      <button class="iconbtn" id="rChap" aria-label="Chapters" hidden><svg class="i" data-i="list"></svg></button>
       <button class="iconbtn rfindbtn" data-act="find" aria-label="Find in text"><svg class="i" data-i="search"></svg></button>
       <button class="iconbtn rtype" data-act="settings" data-reading="1" aria-label="Text settings"><svg class="i" data-i="type"></svg></button>
       <button class="iconbtn" id="rMore" aria-label="Actions"><svg class="i" data-i="more"></svg></button>
@@ -82,6 +86,7 @@
     <div class="rscrub" id="rScrub">
       <div class="pl-scrub"><span class="mono" id="tNow">0:00</span><div class="scrub"><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Position"><div class="ready" id="readybar"></div></div><span class="mono" id="tTotal">0:00</span></div>
       <div class="tmsg mono" id="tMsg"></div>
+      <button class="rbook" id="rBook" hidden></button>
       <div class="lstatus" id="lStatus" hidden></div>
     </div>
     <div class="rfind" id="rFind" role="search" hidden>
@@ -120,6 +125,7 @@
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/app.js"></script>
+<script src="/books.js"></script>
 <script src="/listen.js"></script>
 </body>
 </html>

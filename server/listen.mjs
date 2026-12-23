@@ -18,6 +18,7 @@ const DATA = env.AUDIO_DIR || '/data';
 const RATE = 24000;              // Kokoro PCM: 24 kHz, 16-bit, mono
 const SEG_TIMEOUT = 60_000;      // one sentence takes 1-10 s; 60 s means the voice server is stuck
 const ATTEMPTS = 4;              // retries cover a voice-server restart (~3 s)
+const AHEAD_MAX_CHAPTER = 180;   // chapters may be longer, so a book plays through without a gap
 const AHEAD_MAX_MIN = 60;        // made ahead only up to an hour of reading; longer items wait for Ali
 export const DEFAULT_VOICE = 'af_heart';
 const ACTIVE = new Set(['queued', 'rendering', 'paused']);
@@ -305,7 +306,7 @@ export async function sweep() {
     if (s.listenAhead === false) return;
     const voice = await pickVoice(s.listenVoice || DEFAULT_VOICE);
     const r = await db.pool.query(`select id, title, body_md from items where removed_at is null and status in ('unread','reading')
-      and body_status in ('ok','preview') and body_md <> '' and minutes <= $1 and added_at >= $2 order by added_at`, [AHEAD_MAX_MIN, ahead.since]);
+      and body_status in ('ok','preview') and body_md <> '' and minutes <= (case when book <> '' then $3::int else $1::int end) and added_at >= $2 order by added_at, chapter_no`, [AHEAD_MAX_MIN, ahead.since, AHEAD_MAX_CHAPTER]);
     for (const it of r.rows) {
       if (ahead.done.includes(it.id) || forItem(it.id)) continue;
       try { createJob({ title: it.title, text: itemText(it), voice, shelf_id: it.id, prio: 0 }); console.log(`listen ahead "${it.title}"`); }
