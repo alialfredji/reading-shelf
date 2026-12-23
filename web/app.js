@@ -129,7 +129,8 @@ setInterval(()=>{if(document.visibilityState==='visible'&&!sheet.classList.conta
 const reader=$('reader');let readerItem=null,readerFull=null,progT,pollT;
 /* One view for reading and listening: the text is always the normal page. Listen adds a player at the top and lights the spoken sentence. */
 function renderReaderBody(){const full=readerFull;if(!full||S.readId!==full.id)return;$('rText').innerHTML=bodyHTML(full);Listen.show(full,$('rText'));if(F.open)runFind()}
-function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurify.sanitize(marked.parse(md||''));
+// Saved pages are not ours: without data-* and ids they cannot pose as one of the app's own buttons.
+function mdToHtml(md){const d=document.createElement('div');d.innerHTML=DOMPurify.sanitize(marked.parse(md||''),{ALLOW_DATA_ATTR:false,FORBID_ATTR:['id','name']});
   d.querySelectorAll('a[href]').forEach(a=>{const h=a.getAttribute('href');if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}else if(!/^#(read|note)\//.test(h))a.removeAttribute('href')});
   return d.innerHTML}
 function renderReaderHead(){const it=readerItem&&byId(readerItem.id);if(!it)return;const h=$('rHead');if(!h)return;
